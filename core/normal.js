@@ -1,0 +1,125 @@
+// 通常モード：全員0枚から始める収支の計算。いつでも「全員の残高 ＋ 中央ポット ＝ 0」。
+(function (root) {
+  'use strict';
+  const CK = root.CK, P = CK.people;
+  const N = CK.normal = {};
+
+  N.create = () => ({ players: [], nextId: 1, pot: 0n, history: [] });
+
+  N.check = s => {
+    const total = CK.sum(s.players.map(p => p.bal)) + s.pot;
+    if (total !== 0n) throw new Error('残高とポットの合計が0ではありません: ' + total);
+    if (s.pot < 0n) throw new Error('ポットがマイナスです');
+    if (new Set(s.players.map(p => p.id)).size !== s.players.length) throw new Error('プレイヤーの番号が重なっています');
+  };
+
+  const done = (a, b, kind, title, note) => P.log('normal', a, b, kind, title, note);
+
+  N.add = (s, name) => {
+    const n = P.cleanName(s, name);
+    const next = { ...s, nextId: s.nextId + 1, players: [...s.players, { id: 'p' + s.nextId, name: n, bal: 0n }] };
+    return done(s, next, 'people', `${n} が参加`);
+  };
+  N.leave = (s, id) => {
+    const p = P.get(s, id);
+    return done(s, P.patch(s, id, { left: true }), 'people', `${p.name} を削除`,
+      p.bal === 0n ? '' : `残高 ${CK.fmtSign(p.bal)} は順位表に残ります`);
+  };
+
+  const uniq = (s, ids, what) => {
+    if (!ids.length) CK.fail(`${what}を選んでください`);
+    if (new Set(ids).size !== ids.length) CK.fail('同じ人が2回選ばれています');
+    ids.forEach(id => { if (P.get(s, id).left) CK.fail('抜けた人が選ばれています'); });
+  };
+  const positive = (n, msg) => { if (typeof n !== 'bigint' || n <= 0n) CK.fail(msg || '枚数を入れてください'); };
+
+  // changes: [[id, 増減]]、potDelta: ポットの増減
+  const apply = (s, changes, potDelta) => {
+    const m = new Map();
+    changes.forEach(([id, d]) => m.set(id, (m.get(id) || 0n) + d));
+    return { ...s, pot: s.pot + potDelta, players: s.players.map(p => m.has(p.id) ? { ...p, bal: p.bal + m.get(p.id) } : p) };
+  };
+
+  // 集める：ids の全員から per 枚ずつポットへ
+  N.collect = (s, ids, per) => {
+    uniq(s, ids, '集める人'); positive(per);
+    const next = apply(s, ids.map(id => [id, -per]), per * BigInt(ids.length));
+    return done(s, next, 'collect', `${ids.length}人から ${CK.fmt(per)}枚ずつ集めた`);
+  };
+
+  // 順位の比で分ける。mults[0] が1位の倍率。足りない順位は0倍
+  N.rankShares = (total, count, mults) => {
+    const w = CK.ratios(Array.from({ length: count }, (_, i) => mults[i] === undefined ? '0' : mults[i]));
+    return CK.splitWeighted(total, w);
+  };
+  const shares = (kind, total, ids, mults) =>
+    kind === 'rank' ? N.rankShares(total, ids.length, mults) : CK.splitEven(total, ids.length);
+  const pick = (ids, amounts) => ids.map(id => (amounts && amounts[id]) || 0n);
+
+  // 配当：spec = {kind:'all'|'even'|'rank'|'custom', ids, amount, mults, amounts}
+  N.payout = (s, spec) => {
+    const { kind, ids } = spec;
+    if (s.pot === 0n) CK.fail('ポットが空です');
+    uniq(s, ids, kind === 'all' ? '勝った人' : 'もらう人');
+    let gets, title;
+    if (kind === 'all') {
+      if (ids.length !== 1) CK.fail('総取りは1人だけ選んでください');
+      gets = [s.pot]; title = `${P.name(s, ids[0])} の総取り`;
+    } else if (kind === 'custom') {
+      gets = pick(ids, spec.amounts); title = '枚数を決めて配当';
+      if (gets.some(g => g < 0n)) CK.fail('枚数がマイナスです');
+      positive(CK.sum(gets));
+    } else {
+      const total = spec.amount === undefined || spec.amount === null ? s.pot : spec.amount;
+      positive(total);
+      gets = shares(kind, total, ids, spec.mults); title = kind === 'rank' ? '順位別に配当' : `${ids.length}人に均等に配当`;
+    }
+    const total = CK.sum(gets);
+    if (total > s.pot) CK.fail(`ポットより ${CK.fmt(total - s.pot)}枚 多いです`);
+    return done(s, apply(s, ids.map((id, i) => [id, gets[i]]), -total), 'payout', title);
+  };
+
+  // 自由分配の計算だけ。{pays, gets} を返す（pays[i] は from[i] が払う枚数）
+  // spec = {kind:'head'|'even'|'rank'|'custom', from, to, basis:'each'|'total', amount, mults, pays, gets}
+  N.freePlan = spec => {
+    const { kind, from, to, basis } = spec, f = BigInt(from.length), t = BigInt(to.length);
+    if (kind === 'custom') {
+      const gets = pick(to, spec.gets), got = CK.sum(gets);
+      const pays = basis === 'total' ? CK.splitEven(got, from.length) : pick(from, spec.pays);
+      if ([...gets, ...pays].some(x => x < 0n)) CK.fail('枚数がマイナスです');
+      positive(CK.sum(pays) + got);
+      const d = CK.sum(pays) - got;
+      if (d > 0n) CK.fail(`受け取りが ${CK.fmt(d)}枚 足りません`);
+      if (d < 0n) CK.fail(`支払いが ${CK.fmt(-d)}枚 足りません`);
+      return { pays, gets };
+    }
+    const x = spec.amount; positive(x);
+    if (kind === 'head') {
+      // 受け取る人1人につき x 枚。each＝支払う人それぞれが x 枚、total＝支払う人全員で合わせて x 枚
+      const total = basis === 'each' ? x * f * t : x * t;
+      return { pays: CK.splitEven(total, from.length), gets: to.map(() => basis === 'each' ? x * f : x) };
+    }
+    const total = basis === 'each' ? x * f : x;
+    return { pays: CK.splitEven(total, from.length), gets: shares(kind, total, to, spec.mults) };
+  };
+
+  const FREE = { head: '人数分支払い', even: '均等分配', rank: '順位別分配', custom: '完全自由分配' };
+  N.free = (s, spec) => {
+    uniq(s, spec.from, '支払う人'); uniq(s, spec.to, '受け取る人');
+    if (spec.from.some(id => spec.to.includes(id))) CK.fail('支払う人と受け取る人に同じ人がいます');
+    const { pays, gets } = N.freePlan(spec);
+    const next = apply(s, [...spec.from.map((id, i) => [id, -pays[i]]), ...spec.to.map((id, i) => [id, gets[i]])], 0n);
+    return done(s, next, 'free', FREE[spec.kind]);
+  };
+
+  // 新しいゲーム：今いる人のまま、全員0枚・記録も空に
+  N.newGame = s => ({ ...s, pot: 0n, history: [], players: P.active(s).map(p => ({ ...p, bal: 0n })) });
+
+  // 順位表。同じ枚数は同じ順位
+  N.ranking = s => rank(s.players.filter(p => !p.left || p.bal !== 0n).map(p => ({ p, net: p.bal })));
+  const rank = CK.rankRows = rows => {
+    rows.sort((a, b) => a.net === b.net ? 0 : a.net > b.net ? -1 : 1);
+    rows.forEach((r, i) => { r.place = i && rows[i - 1].net === r.net ? rows[i - 1].place : i + 1; });
+    return rows;
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : this);
