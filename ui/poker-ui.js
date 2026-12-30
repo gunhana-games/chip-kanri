@@ -8,12 +8,12 @@
   const OPEN = ['', 'カードを3枚開いてください', '4枚目のカードを開いてください', '5枚目のカードを開いてください'];
   const card = on => h('i', { class: 'card' + (on ? ' on' : '') });
 
+  const potName = (i, n) => i ? `サイドポット${n > 2 ? i : ''}` : 'メインポット';
   UI.pokerPot = s => {
-    const hd = s.hand, total = K.potTotal(hd), pots = hd && hd.phase === 'next' ? K.pots(hd) : []; // 勝者選びのときは、下の操作盤に内訳が出る
-    return UI.pot(total, 'ポット', {
-      extra: pots.length > 1 && h('small', {}, pots.map((p, i) => `${i ? 'サイド' + (pots.length > 2 ? i : '') : 'メイン'} ${CK.fmt(p.amount)}`).join('・')),
+    const hd = s.hand, total = K.potTotal(hd), pots = K.livePots(s), split = pots.length > 1;
+    return [UI.pot(total, split ? 'ポット合計' : hd ? 'メインポット' : 'ポット', {
       side: hd && h('div', { class: 'street' }, h('div', { class: 'cards', 'aria-hidden': 'true' }, [0, 1, 2, 3, 4].map(i => card(i < K.CARDS[hd.street]))), h('strong', {}, K.STREETS[hd.street])),
-    });
+    }), split && h('ul', { class: 'pots' }, pots.map((p, i) => h('li', { class: i ? '' : 'main-pot' }, h('span', {}, potName(i, pots.length)), h('b', {}, UI.num(p.amount)))))];
   };
 
   UI.pokerSeats = s => {
@@ -85,7 +85,7 @@
     return [h('div', { class: 'now' }, h('strong', {}, who), h('span', {}, 'の番'), h('small', {}, L.owe > 0n ? ['続けるには ', h('b', {}, full(L.call)), '枚'] : '0枚のまま続けられます')),
       h('div', { class: 'acts' },
         choice('fold', 'fold', 'フォールド', '降りる', () => act('fold')),
-        L.canCheck ? choice('call', 'call', 'チェック', '出さずに次の人へ', () => act('check')) : choice('call', 'call', 'コール', `${full(L.call)}枚${L.callAllIn ? '（全部）' : ''}出して続ける`, () => act('call')),
+        L.canCheck ? choice('call', 'call', 'チェック', '出さずに次の人へ', () => act('check')) : choice('call', 'call', 'コール', L.callAllIn ? `残り${full(L.call)}枚で続ける` : `${full(L.call)}枚出して続ける`, () => act('call')),
         choice('raise', 'raise', L.isBet ? 'ベット' : 'レイズ', L.canRaise ? (L.isBet ? `賭ける・${full(L.minTo)}枚から` : `合計${full(L.minTo)}枚から上げる`) : '今はできません', () => raise(L), !L.canRaise),
         choice('allin', 'allin', 'オールイン', `手持ち${full(L.stack)}枚を全部`, () => UI.preview(`${who} のオールイン`, t => K.act(t, 'allin'), null, '全部出す'), !L.canAllIn))];
   };
@@ -102,7 +102,7 @@
     };
     const alone = pots.every(p => p.ids.length === 1);
     return [h('div', { class: 'now' }, h('strong', {}, alone ? P.name(s, pots[0].ids[0]) : '勝った人は？'), h('small', {}, alone ? 'ほかの全員が降りました' : hd.street < 3 ? '残りのカードを全部開いてから選ぶ' : '同点なら、2人以上を選ぶ')),
-      !alone && pots.map((p, i) => h('div', { class: 'award' }, h('h3', {}, pots.length === 1 ? 'ポット' : i ? `サイドポット${pots.length > 2 ? i : ''}` : 'メインポット', h('b', {}, CK.fmt(p.amount))),
+      !alone && pots.map((p, i) => h('div', { class: 'award' }, h('h3', {}, potName(i, pots.length), h('b', {}, CK.fmt(p.amount))),
         h('div', { class: 'picks' }, p.ids.map(id => btn('pick', { 'data-key': `win${i}${id}`, 'aria-pressed': String((win[i] || []).includes(id)), onclick: () => pick(i, id) }, h('strong', {}, P.name(s, id))))))),
       UI.exec(fn, `${CK.fmt(K.potTotal(hd))}枚を渡す`, () => UI.preview('この内容で渡しますか？', fn, () => { const e = CK.app.state().history.slice(-1)[0]; UI.toast(e.title); }, '渡す'))];
   };

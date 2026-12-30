@@ -93,7 +93,7 @@
     const s = copy(s0), { ante, sb, bb } = s.set;
     s.no += 1; s.button = seat.button;
     s.hand = {
-      ...seat, street: 0, phase: 'bet', turn: null, cur: bb, unit: max(bb, 1n), raise: max(bb, 1n),
+      ...seat, street: 0, phase: 'bet', turn: null, cur: bb, unit: max(bb, 1n),
       p: Object.fromEntries(seat.order.map(id => [id, { total: 0n, bet: 0n, folded: false, at: null }])),
     };
     seat.order.forEach(id => put(s, id, ante, false));
@@ -144,14 +144,15 @@
     const id = h.turn, q = h.p[id], stack = stackOf(s, id);
     const owe = max(0n, h.cur - q.bet), maxTo = q.bet + stack;
     const others = canAct(s).some(x => x !== id);
-    // 1回行動したあとは、最低レイズ額に届く上乗せがあったときだけ、もう一度レイズできる
-    const open = q.at === null || h.cur - q.at >= h.raise;
+    // レイズの最小は、今のベットの2倍（まだベットがなければ最低ベット）
+    const minOver = cur => max(cur * 2n, h.unit);
+    // 1回行動したあとは、そのときの最小に届くレイズがあったときだけ、もう一度レイズできる
+    const open = q.at === null || h.cur >= minOver(q.at);
     const canRaise = others && open && stack > owe;
-    const full = h.cur === 0n ? h.unit : h.cur + h.raise;
     return {
       id, stack, owe, bet: q.bet, isBet: h.cur === 0n,
       canCheck: owe === 0n, canCall: owe > 0n, call: min(owe, stack), callAllIn: owe > 0n && stack <= owe,
-      canRaise, minTo: min(full, maxTo), maxTo, canAllIn: stack <= owe || canRaise,
+      canRaise, minTo: min(minOver(h.cur), maxTo), maxTo, canAllIn: stack <= owe || canRaise,
     };
   };
 
@@ -178,7 +179,6 @@
       if (to > L.maxTo) CK.fail(`手持ちより多いです（最大 ${CK.fmt(L.maxTo)}枚）`);
       if (to < L.minTo) CK.fail(`最低 ${CK.fmt(L.minTo)}枚 からです`);
       put(s, id, to - q.bet, true);
-      h.raise = max(h.raise, to - h.cur);
       h.cur = max(h.cur, to);
       title = `${who} ${L.isBet ? 'ベット' : 'レイズ'} ${CK.fmt(to)}`;
     } else CK.fail('知らない操作です');
@@ -192,7 +192,7 @@
     if (!s0.hand || s0.hand.phase !== 'next') CK.fail('まだ次へ進めません');
     const s = copy(s0), h = s.hand;
     delete h.back;
-    h.street += 1; h.cur = 0n; h.raise = h.unit;
+    h.street += 1; h.cur = 0n;
     h.order.forEach(id => { h.p[id].bet = 0n; h.p[id].at = null; });
     seek(s, 0);
     return done(s0, s, 'street', K.STREETS[h.street]);
@@ -200,6 +200,24 @@
 
   // ---- ポットと勝敗 ----
   // メインポットとサイドポット。[{amount, ids:もらう権利のある人}]
+  // 賭けの途中でも見せられる内訳。コール待ちの差はサイドポットにせず、オールインした人の枚数のところだけで分ける
+  K.livePots = s => {
+    const h = s.hand;
+    if (!h) return [];
+    if (h.phase !== 'bet') return K.pots(h);
+    const alive = live(h), able = canAct(s), all = Object.values(h.p);
+    const caps = [...new Set(alive.filter(id => !able.includes(id)).map(id => h.p[id].total))].sort((a, b) => a < b ? -1 : 1);
+    let low = 0n;
+    const pots = caps.map(lv => {
+      const amount = CK.sum(all.map(q => max(0n, min(q.total, lv) - low)));
+      low = lv;
+      return { amount, ids: alive.filter(id => able.includes(id) || h.p[id].total >= lv) };
+    });
+    const rest = CK.sum(all.map(q => max(0n, q.total - low)));
+    if (rest > 0n || !pots.length) pots.push({ amount: rest, ids: able });
+    return pots.filter(p => p.amount > 0n);
+  };
+
   K.pots = h => {
     const alive = live(h), all = Object.values(h.p);
     const levels = [...new Set(alive.map(id => h.p[id].total))].sort((a, b) => a < b ? -1 : 1).filter(x => x > 0n);

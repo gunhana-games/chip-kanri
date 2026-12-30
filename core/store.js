@@ -111,7 +111,7 @@
     const order = list(h.order).map(str), has = x => { need(order.includes(x), '席'); return x; };
     need(order.length >= 2 && new Set(order).size === order.length && order.every(x => ids.has(x)), '席順');
     need(['bet', 'next', 'show'].includes(h.phase) && int(h.street) <= 3, '進行');
-    const o = { order, button: has(h.button), sb: has(h.sb), bb: has(h.bb), street: h.street, phase: h.phase, turn: h.phase === 'bet' ? has(h.turn) : null, cur: big(h.cur), unit: big(h.unit), raise: big(h.raise), p: {} };
+    const o = { order, button: has(h.button), sb: has(h.sb), bb: has(h.bb), street: h.street, phase: h.phase, turn: h.phase === 'bet' ? has(h.turn) : null, cur: big(h.cur), unit: big(h.unit), p: {} };
     order.forEach(id => {
       const q = h.p[id];
       o.p[id] = { total: big(q.total), bet: big(q.bet), folded: !!q.folded, at: q.at === null ? null : big(q.at) };
