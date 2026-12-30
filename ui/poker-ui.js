@@ -16,17 +16,26 @@
   const SPOTS = { 1: [[50, 10]], 2: [[50, 10], [50, 90]], 3: [[50, 10], [R, 80], [L_, 80]], 4: [[L_, 20], [R, 20], [R, 80], [L_, 80]], 5: [[50, 10], [R, 36], [R, 80], [L_, 80], [L_, 36]],
     6: [[L_, 15], [R, 15], [R, 50], [R, 85], [L_, 85], [L_, 50]], 7: [[50, 10], [R, 30], [R, 58], [R, 86], [L_, 86], [L_, 58], [L_, 30]], 8: [[50, 9], [R, 25], [R, 50], [R, 75], [50, 91], [L_, 75], [L_, 50], [L_, 25]] };
 
+  // 前に出した枚数。卓では席のふちに付ける（席の中の字や、まん中の数字とは重ならない）
+  const frontChip = (id, n) => h('span', { class: 'front', 'data-front': id }, UI.chipTop(n.toString().length - 1), h('b', {}, UI.num(n, { key: 'front' + id })));
+
   // 8人までは卓を囲む形。それより多いときや、枚数がとても長いときは、カードの並びにする
+  const isRound = s => { const all = P.active(s); return !!SPOTS[all.length] && [K.potTotal(s.hand), ...all.map(p => p.stack)].every(n => CK.fmt(n).length <= 9); };
   UI.pokerTable = s => {
-    const hd = s.hand, all = P.active(s), total = K.potTotal(hd), pots = K.livePots(s), split = pots.length > 1, spots = SPOTS[all.length];
-    const round = spots && [total, ...all.map(p => p.stack)].every(n => CK.fmt(n).length <= 9);
+    const hd = s.hand, all = P.active(s), total = K.potNow(hd), pots = K.livePots(s), split = pots.length > 1, spots = SPOTS[all.length];
+    const round = isRound(s);
     const label = split ? 'ポット合計' : hd ? 'メインポット' : 'ポット';
     const street = hd && h('div', { class: 'street' }, h('div', { class: 'cards', 'aria-hidden': 'true' }, [0, 1, 2, 3, 4].map(i => card(i < K.CARDS[hd.street]))), h('strong', {}, K.STREETS[hd.street]));
     const parts = split && h('ul', { class: 'pots' }, pots.map((p, i) => h('li', { class: i ? '' : 'main-pot' }, h('span', {}, potName(i, pots.length)), h('b', {}, UI.num(p.amount)))));
     if (!round) return [UI.pot(total, label, { side: street }), parts, h('div', { class: 'seats grid', 'data-scroll': 'seatspoker' }, all.map(p => movable(s, seatOf(s, p), p.id)))];
     return h('div', { class: `seats felt n${all.length}` },
       h('div', { class: 'oval', 'data-pot': true }, !split && total > 0n && UI.chipStacks(total), h('span', {}, label), h('b', {}, UI.num(total, { key: 'pot' })), parts, street, !hd && all.length > 1 && h('small', { class: 'tip' }, '席は指でずらして', h('br'), '入れかえられます')),
-      all.map((p, i) => { const el = seatOf(s, p); el.style.left = spots[i][0] + '%'; el.style.top = spots[i][1] + '%'; return movable(s, el, p.id); }));
+      all.map((p, i) => {
+        const el = seatOf(s, p), n = K.front(hd, p.id), [x, y] = spots[i], up = y > 60 && (x === 50 || all.length < 6);
+        const box = n > 0n ? h('div', { class: `spot${up ? ' up' : ''}` }, el, frontChip(p.id, n)) : el;
+        box.style.left = x + '%'; box.style.top = y + '%';
+        return movable(s, box, p.id);
+      }));
   };
 
   // 勝負と勝負の間は、席をずらして、重ねた人と入れかえられる。一覧の形では画面の送りとぶつかるので、席替え中だけ
@@ -50,11 +59,11 @@
     if (seat && seat.sb === p.id && s.set.sb > 0n) tags.push(h('span', { class: 'tag' }, 'SB'));
     if (seat && seat.bb === p.id && s.set.bb > 0n) tags.push(h('span', { class: 'tag' }, 'BB'));
     const show = picking(s), can = show && show.pots[show.at].ids.includes(p.id), won = show && (win[show.at] || []).includes(p.id);
-    const state = show ? (won ? '勝ち' : can ? '' : q && !q.folded ? '対象外' : '降りた') : turn ? 'この人の番' : q ? (q.folded ? '降りた' : p.stack === 0n ? 'オールイン' : q.bet > 0n ? `ベット ${CK.fmt(q.bet)}` : q.at !== null ? 'チェック' : '') : p.out ? '休み' : hd ? '次から参加' : p.stack === 0n ? 'チップなし' : '';
+    const state = show ? (won ? '勝ち' : can ? '' : q && !q.folded ? '対象外' : '降りた') : turn ? 'この人の番' : q ? (q.folded ? '降りた' : p.stack === 0n ? 'オールイン' : K.front(hd, p.id) > 0n || hd.phase !== 'bet' ? '' : q.at !== null ? 'チェック' : '') : p.out ? '休み' : hd ? '次から参加' : p.stack === 0n ? 'チップなし' : '';
     const off = show ? !can : (q && q.folded) || p.out || (hd && !q) || (!hd && p.stack === 0n);
     const picked = !hd && moving === p.id;
     return btn(`seat${picked ? ' won' : ''}${turn ? ' turn' : ''}${won ? ' won' : ''}${can && !won ? ' can' : ''}${off ? ' off' : ''}${q && !q.folded && p.stack === 0n ? ' allin' : ''}`, { 'data-pid': p.id, 'data-key': 'seat' + p.id, 'aria-current': turn ? 'true' : null, 'aria-pressed': show ? String(!!won) : null, disabled: show && !can, onclick: () => { if (show) show.pick(p.id); else if (moving && !hd) { moving = p.id; UI.render(); } else person(p.id); } },
-      h('span', { class: 'seat-top' }, h('span', { class: 'seat-name' }, p.name), tags), h('span', { class: 'seat-num' }, UI.num(p.stack, { key: p.id })), h('span', { class: 'seat-state' }, state));
+      h('span', { class: 'seat-top' }, h('span', { class: 'seat-name' }, p.name), tags), h('span', { class: 'seat-num' }, UI.num(p.stack, { key: p.id })), h('span', { class: 'seat-state' }, state), K.front(hd, p.id) > 0n && !isRound(s) && frontChip(p.id, q.bet));
   };
 
   const person = id => UI.open(P.name(CK.app.state(), id), () => {

@@ -86,6 +86,14 @@ small { font-size: 13px; color: var(--dim); font-weight: 400; }
 .felt .seat.turn, .felt .seat.won { background: var(--key); border-color: var(--key); } .felt .seat.can { border-color: var(--key); }
 .oval .pots { display: grid; grid-template-columns: 1fr; gap: 0; margin: 0; width: 132px; } .oval .pots li { border: 0; background: none; padding: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 4px; } .oval .pots li > span { font-size: 11px; white-space: nowrap; } .oval .pots b { font-size: 15px; }
 
+/* 前に出した枚数 */
+.front { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px 2px 3px; border-radius: 14px; background: #021b12; border: 1px solid var(--key); font-size: 15px; line-height: 1; white-space: nowrap; pointer-events: none; } .front .chip { width: 18px; height: 18px; filter: none; } .front b { color: var(--ink); }
+.spot { position: absolute; width: 31%; max-width: 150px; translate: -50% -50%; } .felt .spot .seat { position: static; width: 100%; max-width: none; translate: none; } .spot .front { position: absolute; left: 50%; top: calc(100% + 1px); translate: -50% 0; z-index: 2; } .spot.up .front { top: auto; bottom: calc(100% + 1px); } .grid .front { align-self: flex-start; } .grid .seat-state:empty { display: none; }
+
+.pot:not(.long) .num { white-space: nowrap; } /* 賭けの段階も出す帯：左に「ポット」と段階を2段、右に数字 */
+.pot.with-side { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 12px; } .with-side .pot-chips, .pot .cards { display: none; }
+.with-side .pot-text > span { align-self: end; } .with-side .street { grid-area: 2 / 1; align-self: start; text-align: left; } .with-side .pot-text b { grid-area: 1 / 2 / 3 / 3; }
+
 /* 指でずらして並べかえる */
 .movable, .grip { touch-action: none; cursor: grab; } .grip { width: 36px; height: 46px; display: grid; place-items: center; color: var(--dim); flex: none; user-select: none; -webkit-user-select: none; }
 .sorting { transition: transform .16s; } .dragging { transition: none; position: relative; z-index: 5; cursor: grabbing; } .felt .dragging { position: absolute; } .seat.dragging { box-shadow: 0 12px 24px #0009; border-color: var(--key); } .people .dragging { background: var(--face2); border-radius: 12px; box-shadow: 0 8px 16px #0008; }

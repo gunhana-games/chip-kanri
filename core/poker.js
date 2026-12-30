@@ -200,21 +200,24 @@
 
   // ---- ポットと勝敗 ----
   // メインポットとサイドポット。[{amount, ids:もらう権利のある人}]
-  // 賭けの途中でも見せられる内訳。コール待ちの差はサイドポットにせず、オールインした人の枚数のところだけで分ける
+  // 前に出した枚数は、全員の枚数がそろうまでポットに入らない
+  K.front = (h, id) => h && h.phase === 'bet' && h.p[id] ? h.p[id].bet : 0n;
+  K.potNow = h => h && h.phase === 'bet' ? K.potCenter(h) : K.potTotal(h);
+
+  // 今ポットに入っている分の内訳。前の回までにオールインした人の枚数のところで分ける
   K.livePots = s => {
     const h = s.hand;
     if (!h) return [];
     if (h.phase !== 'bet') return K.pots(h);
-    const alive = live(h), able = canAct(s), all = Object.values(h.p);
-    const caps = [...new Set(alive.filter(id => !able.includes(id)).map(id => h.p[id].total))].sort((a, b) => a < b ? -1 : 1);
+    const alive = live(h), able = canAct(s), all = Object.values(h.p), inside = q => q.total - q.bet;
+    const caps = [...new Set(alive.filter(id => !able.includes(id)).map(id => inside(h.p[id])))].sort((a, b) => a < b ? -1 : 1);
     let low = 0n;
     const pots = caps.map(lv => {
-      const amount = CK.sum(all.map(q => max(0n, min(q.total, lv) - low)));
+      const amount = CK.sum(all.map(q => max(0n, min(inside(q), lv) - low)));
       low = lv;
-      return { amount, ids: alive.filter(id => able.includes(id) || h.p[id].total >= lv) };
+      return { amount, ids: alive.filter(id => able.includes(id) || inside(h.p[id]) >= lv) };
     });
-    const rest = CK.sum(all.map(q => max(0n, q.total - low)));
-    if (rest > 0n || !pots.length) pots.push({ amount: rest, ids: able });
+    pots.push({ amount: CK.sum(all.map(q => max(0n, inside(q) - low))), ids: able });
     return pots.filter(p => p.amount > 0n);
   };
 

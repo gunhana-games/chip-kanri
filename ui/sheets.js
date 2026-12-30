@@ -58,7 +58,7 @@
     const row = (name, delta, x, y, cls, sign = false) => h('li', { class: cls }, h('span', { class: 'who' }, name), h('b', { class: UI.tone(delta) }, UI.num(delta, { sign: true })),
       h('span', { class: 'from-to' }, UI.num(x, { sign }), icon('arrow'), UI.num(y, { sign, cls: sign ? UI.tone(y) : '' })));
     UI.open(title, () => h('ul', { class: 'preview' },
-      d.pot !== 0n && row('ポット', d.pot, CK.potOf(mode, a), CK.potOf(mode, b), 'is-pot'),
+      d.pot !== 0n && row(mode === 'poker' && b.hand ? '場に出ている合計' : 'ポット', d.pot, CK.potOf(mode, a), CK.potOf(mode, b), 'is-pot'),
       d.ch.map(([id, x]) => row(P.name(b, id), x, held(a, id), held(b, id), '', mode === 'normal'))),
     { foot: () => h('div', { class: 'two' }, btn('sub', { onclick: UI.close }, '直す'), btn('main', { 'data-key': 'run', onclick: () => { UI.closeAll(); UI.run(fn, after); } }, okText || 'この内容で実行')) });
   };
@@ -78,7 +78,7 @@
       if (!list.length) return h('p', { class: 'empty' }, 'まだ記録がありません。');
       return [h('div', { class: 'who-row' }, h('span', { class: 'hint' }, '新しい順です'), btn('sub', { disabled: !CK.app.canUndo(CK.app.doc.mode), 'data-key': 'logundo', onclick: UI.undo }, '1つ取り消す')), h('ol', { class: 'log' }, list.map(e => h('li', {}, h('time', {}, time(e.t)), h('div', {},
         h('strong', {}, e.title), e.note && h('p', {}, e.note),
-        (e.ch.length > 0 || e.pot !== 0n) && h('p', { class: 'deltas' }, e.ch.map(([id, x]) => h('span', {}, CK.people.name(s, id) + ' ', h('b', { class: UI.tone(x) }, CK.fmtSign(x)))), e.pot !== 0n && h('span', { class: 'p' }, 'ポット ', h('b', {}, CK.fmtSign(e.pot)))))))),
+        (e.ch.length > 0 || e.pot !== 0n) && h('p', { class: 'deltas' }, e.ch.map(([id, x]) => h('span', {}, CK.people.name(s, id) + ' ', h('b', { class: UI.tone(x) }, CK.fmtSign(x)))), e.pot !== 0n && h('span', { class: 'p' }, CK.app.doc.mode === 'poker' ? '場 ' : 'ポット ', h('b', {}, CK.fmtSign(e.pot)))))))),
       all.length > n && btn('sub', { onclick: () => { n += 100; UI.render(); } }, `もっと見る（残り ${all.length - n}件）`)];
     });
   };

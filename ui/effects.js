@@ -6,15 +6,19 @@
 
   const center = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
   const spot = id => {
-    const el = document.querySelector(id === 'pot' ? '[data-pot]' : `[data-pid="${id}"]`);
+    const el = document.querySelector(id === 'pot' ? '[data-pot]' : id.startsWith('front:') ? `[data-front="${id.slice(6)}"]` : `[data-pid="${id}"]`);
     if (!el) return null;
     const [x, y] = center(el), box = document.querySelector('.seats');
-    if (id === 'pot' || !box) return [x, y];
+    if (id === 'pot' || id.startsWith('front:') || !box) return [x, y];
     const b = box.getBoundingClientRect(); // 画面外の人は、一覧の端から出す
     return [x, Math.min(b.bottom - 8, Math.max(b.top + 8, y))];
   };
 
-  UI.snapshot = () => new Map([...document.querySelectorAll('[data-num]')].map(el => [el.dataset.num, el.textContent]));
+  UI.snapshot = () => {
+    const m = new Map([...document.querySelectorAll('[data-num]')].map(el => [el.dataset.num, el.textContent]));
+    m.fronts = new Map([...document.querySelectorAll('[data-front]')].map(el => [el.dataset.front, { at: center(el), n: BigInt(el.textContent.replace(/[^0-9]/g, '')) }])); // 前に出ていた枚数と場所
+    return m;
+  };
 
   const roll = (el, from, to) => {
     if (from === to) return;
@@ -36,13 +40,28 @@
   UI.animate = (diff, old) => {
     if (calm.matches || !diff) return;
     document.querySelectorAll('.table [data-num]').forEach(el => { const f = old.get(el.dataset.num); if (f !== undefined) roll(el, f, el.textContent); });
-    const list = [...diff.ch, ['pot', diff.pot]], from = list.filter(c => c[1] < 0n), to = list.filter(c => c[1] > 0n);
+    let list = [...diff.ch, ['pot', diff.pot]];
+    const now = new Set([...document.querySelectorAll('[data-front]')].map(el => el.dataset.front)), gone = [...old.fronts].filter(([id]) => !now.has(id));
+    // 出したばかりの枚数は、その人の前へ。前にあった枚数が消えたら（全員そろった）、ポットへ
+    const paid = diff.ch.filter(c => c[1] < 0n);
+    if (now.size && paid.length) { paid.forEach(c => { fly(c, [now.has(c[0]) ? 'front:' + c[0] : 'pot', -c[1]], 1); }); list = []; }
+    const hand = CK.app.state('poker').hand;
+    if (gone.length && hand && hand.phase !== 'bet') { gone.forEach(([id, f], i) => fly([id, -f.n], ['pot', f.n], 1, i, f.at)); }
+    const from = list.filter(c => c[1] < 0n), to = list.filter(c => c[1] > 0n);
     if (!from.length || !to.length) return;
     const pairs = [], n = Math.max(from.length, to.length);
     for (let i = 0; i < n && i < 16; i++) pairs.push([from[i % from.length], to[i % to.length]]);
     const each = Math.max(1, Math.min(5, Math.floor(28 / pairs.length)));
-    pairs.forEach(([f, t], i) => {
-      const a = spot(f[0]), b = spot(t[0]);
+    pairs.forEach(([f, t], i) => fly(f, t, each, i));
+    to.forEach(([id]) => {
+      const el = document.querySelector(id === 'pot' ? '[data-pot]' : `[data-pid="${id}"]`);
+      if (el) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.035)' }, { transform: 'scale(1)' }], { duration: 220, delay: FLY * .9 });
+    });
+  };
+
+  // チップを each 枚、f から t へ飛ばす。start があれば、そこから
+  function fly(f, t, each, i = 0, start) {
+      const a = start || spot(f[0]), b = spot(t[0]);
       if (!a || !b) return;
       const amount = f[0] === 'pot' ? t[1] : -f[1], place = amount.toString().length - 1;
       for (let k = 0; k < each; k++) {
@@ -55,10 +74,5 @@
         an.onfinish = () => el.remove();
         setTimeout(() => el.remove(), 2500);
       }
-    });
-    to.forEach(([id]) => {
-      const el = document.querySelector(id === 'pot' ? '[data-pot]' : `[data-pid="${id}"]`);
-      if (el) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.035)' }, { transform: 'scale(1)' }], { duration: 220, delay: FLY * .9 });
-    });
-  };
+  }
 })();

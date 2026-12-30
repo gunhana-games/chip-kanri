@@ -74,7 +74,7 @@
     return h('span', { class: `num ${cls || ''}`, style: { '--fit': size }, 'data-num': key, 'data-sign': !!sign }, len > 14 ? text.replace(/,/g, ',\u200B') : text); // 長い数字は、けた区切りの所で折る
   };
   // 真ん中のポットの器。長い数字のときは、チップの絵より数字を優先する
-  UI.pot = (n, label, { slim, extra, side } = {}) => h('div', { class: 'pot' + (slim ? ' slim' : '') + (CK.fmt(n).length > 11 ? ' long' : ''), 'data-pot': true },
+  UI.pot = (n, label, { slim, extra, side } = {}) => h('div', { class: 'pot' + (slim ? ' slim' : '') + (CK.fmt(n).length > 11 ? ' long' : '') + (side ? ' with-side' : ''), 'data-pot': true },
     h('div', { class: 'pot-chips' }, n > 0n ? UI.chipStacks(n) : h('span', { class: 'pot-empty' })),
     h('div', { class: 'pot-text' }, h('span', {}, label), h('b', {}, UI.num(n, { key: 'pot' })), extra), side);
   UI.tone = n => n > 0n ? 'plus' : n < 0n ? 'minus' : 'zero';
