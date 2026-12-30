@@ -22,6 +22,7 @@
     rank: 'M5 21V11M12 21V4M19 21v-6', log: 'M4 6h16M4 12h16M4 18h10', more: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 4.500v5M8 14.500v5',
     plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6 6 18', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', back: 'M9 5H21v14H9l-6-7ZM12 9l6 6M18 9l-6 6',
     help: 'M12 21.5a9.500 9.500 0 1 0 0-19 9.500 9.500 0 0 0 0 19ZM9.300 9.300a2.800 2.800 0 1 1 4 2.600c-.9.4-1.300 1-1.300 1.900M12 17v.2', share: 'M12 15V3M8 7l4-4 4 4M5 12v8h14v-8',
+    grip: 'M5 8h14M5 12h14M5 16h14', left: 'M4 12a8 8 0 1 0 3-6.200M4 3.500V8.500H9', right: 'M20 12a8 8 0 1 1-3-6.200M20 3.500V8.500H15',
     check: 'M5 12.500l5 5L20 7', arrow: 'M4 12h15M13 6l6 6-6 6',
   };
   UI.icon = n => g('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true' }, g('path', { d: ICON[n] }));

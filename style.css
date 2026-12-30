@@ -86,6 +86,12 @@ small { font-size: 13px; color: var(--dim); font-weight: 400; }
 .felt .seat.turn, .felt .seat.won { background: var(--key); border-color: var(--key); } .felt .seat.can { border-color: var(--key); }
 .oval .pots { display: grid; grid-template-columns: 1fr; gap: 0; margin: 0; width: 132px; } .oval .pots li { border: 0; background: none; padding: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 4px; } .oval .pots li > span { font-size: 11px; white-space: nowrap; } .oval .pots b { font-size: 15px; }
 
+/* 指でずらして並べかえる */
+.movable, .grip { touch-action: none; cursor: grab; } .grip { width: 36px; height: 46px; display: grid; place-items: center; color: var(--dim); flex: none; user-select: none; -webkit-user-select: none; }
+.sorting { transition: transform .16s; } .dragging { transition: none; position: relative; z-index: 5; cursor: grabbing; } .felt .dragging { position: absolute; } .seat.dragging { box-shadow: 0 12px 24px #0009; border-color: var(--key); } .people .dragging { background: var(--face2); border-radius: 12px; box-shadow: 0 8px 16px #0008; }
+.seat.drop { border-color: var(--key); background: var(--face2); }
+.tip { text-align: center; font-size: 12px; line-height: 1.5; margin-top: 8px; }
+
 /* 下：操作盤 */
 .panel { flex: none; max-height: 56dvh; overflow-y: auto; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); background: var(--bg); display: flex; flex-direction: column; gap: 8px; }
 .panel > * { flex: none; }
@@ -144,7 +150,7 @@ small { font-size: 13px; color: var(--dim); font-weight: 400; }
 .icon-btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
 
 /* ポーカーの操作 */
-.now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; min-height: 32px; } .now strong { font-size: 21px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .now span { white-space: nowrap; } .now small { margin-left: 8px; font-size: 14px; white-space: nowrap; }
+.now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; min-height: 32px; } .now strong { font-size: 21px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .now span { white-space: nowrap; } .now small { margin-left: 0; font-size: 14px; white-space: nowrap; }
 .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .act { min-height: 62px; padding: 4px 8px; border-radius: 12px; background: var(--face2); font-size: 17px; font-weight: 700; line-height: 1.3; } .act small { display: block; font-size: 13px; font-weight: 500; color: inherit; overflow-wrap: anywhere; } .act:disabled { opacity: .45; }
 .act.call { background: var(--key); color: var(--key-ink); } .act.raise { border: 2px solid var(--line); } .act.allin { border: 2px solid var(--key); background: none; color: var(--key); }

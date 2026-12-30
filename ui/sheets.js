@@ -102,6 +102,7 @@
     let draft = '', count = 1;
     const engine = () => CK.app.doc.mode === 'normal' ? CK.normal : CK.poker;
     const add = () => { const name = draft; if (UI.run(s => engine().add(s, name.trim() || CK.people.freeName(s)))) { draft = ''; UI.render(); } };
+    const sort = (id, to) => UI.slide('.people:not(.gone) > li', () => UI.run(s => CK.people.moveTo(s, id, to)));
     UI.open('プレイヤー', () => {
       const mode = CK.app.doc.mode, s = CK.app.state(), act = CK.people.active(s), gone = s.players.filter(p => p.left);
       const have = new Set(act.map(p => p.name)), other = CK.people.active(CK.app.state(mode === 'normal' ? 'poker' : 'normal')).filter(p => !have.has(p.name));
@@ -114,13 +115,15 @@
           btn('round', { 'aria-label': '人数を増やす', onclick: () => { count++; UI.render(); } }, '＋'),
           btn('sub', { onclick: () => UI.run(s => { let t = s; for (let i = 0; i < count; i++) t = engine().add(t, CK.people.freeName(t)); return t; }) }, '追加')),
         other.length > 0 && btn('sub wide', { onclick: () => UI.run(s => other.reduce((t, p) => engine().add(t, p.name), s)) }, `${mode === 'normal' ? 'ポーカー' : '通常モード'}と同じ人を入れる（${other.length}人）`),
-        act.length > 0 && h('p', { class: 'note' }, mode === 'poker' ? '並び順が、席の順番（時計回り）になります。矢印で動かせます。' : '名前を押すと変えられます。矢印で並べかえられます。'),
+        act.length > 0 && h('p', { class: 'note' }, mode === 'poker' ? '並び順が、席の順番（時計回り）になります。左の印を指でずらすか、矢印で動かせます。' : '名前を押すと変えられます。左の印を指でずらすか、矢印で並べかえられます。'),
         mode === 'normal' && act.length > 1 && btn('sub wide', { 'data-key': 'toteams', onclick: UI.openTeams }, 'チーム分け'),
         h('ul', { class: 'people' }, act.map((p, i) => {
           const name = h('input', { type: 'text', maxlength: 30, 'aria-label': `${p.name} の名前を変更`, 'data-key': 'name' + p.id, enterkeyhint: 'done', autocomplete: 'off', onchange: e => { UI.run(s => CK.people.rename(mode, s, p.id, e.target.value)); UI.render(); }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) e.target.blur(); } });
           name.value = p.name;
-          return h('li', {}, name, btn('round', { 'aria-label': `${p.name} を上へ`, 'data-key': 'up' + p.id, disabled: i === 0, onclick: () => UI.run(s => CK.people.move(s, p.id, -1)) }, icon('up')), btn('round', { 'aria-label': `${p.name} を下へ`, 'data-key': 'dn' + p.id, disabled: i === act.length - 1, onclick: () => UI.run(s => CK.people.move(s, p.id, 1)) }, icon('down')),
+          const grip = h('span', { class: 'grip', 'aria-hidden': 'true' }, icon('grip')), row = h('li', { 'data-pid': p.id }, grip, name, btn('round', { 'aria-label': `${p.name} を上へ`, 'data-key': 'up' + p.id, disabled: i === 0, onclick: () => sort(p.id, i - 1) }, icon('up')), btn('round', { 'aria-label': `${p.name} を下へ`, 'data-key': 'dn' + p.id, disabled: i === act.length - 1, onclick: () => sort(p.id, i + 1) }, icon('down')),
             btn('text danger', { onclick: () => { const x = mode === 'normal' ? p.bal : p.stack; UI.confirm(`${p.name} を削除しますか？`, x === 0n ? '「取り消し」で元に戻せます。' : [`${mode === 'normal' ? '残高 ' + CK.fmtSign(x) : '手持ち ' + CK.fmt(x)}枚が残っています。合計がずれないよう、順位表には「退席」として残します。`, 'あとで復帰もできます。'], '削除する', () => UI.run(s => engine().leave(s, p.id)), true); } }, '削除'));
+          UI.drag(grip, row, () => [...row.parentElement.children], to => sort(p.id, to), true);
+          return row;
         })),
         gone.length > 0 && [h('h3', {}, '退席した人'), h('ul', { class: 'people gone' }, gone.map(p => h('li', {}, h('span', {}, p.name), h('b', { class: mode === 'normal' ? UI.tone(p.bal) : '' }, mode === 'normal' ? CK.fmtSign(p.bal) : CK.fmt(p.stack)), btn('text', { onclick: () => UI.run(s => CK.people.back(mode, s, p.id)) }, '復帰'))))],
       ];

@@ -59,6 +59,21 @@
     return { ...s, players: list };
   };
 
+  // いる人だけの並びを order（番号の一覧）にする。抜けた人の場所は変えない
+  const reorder = (s, order) => { let i = 0; return { ...s, players: s.players.map(p => p.left ? p : P.get(s, order[i++])) }; };
+  P.moveTo = (s, id, to) => {
+    const ids = P.active(s).map(p => p.id), from = ids.indexOf(id);
+    if (from < 0 || to < 0 || to >= ids.length || to === from) return s;
+    ids.splice(from, 1); ids.splice(to, 0, id);
+    return reorder(s, ids);
+  };
+  P.swap = (s, a, b) => {
+    const ids = P.active(s).map(p => p.id), i = ids.indexOf(a), j = ids.indexOf(b);
+    if (i < 0 || j < 0 || i === j) return s;
+    [ids[i], ids[j]] = [b, a];
+    return reorder(s, ids);
+  };
+
   P.back = (mode, s, id) => {
     const name = P.cleanName(s, P.get(s, id).name, id);
     return P.log(mode, s, P.patch(s, id, { left: false, name }), 'people', `${name} が復帰`);
