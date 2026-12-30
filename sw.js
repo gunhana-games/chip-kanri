@@ -1,6 +1,6 @@
 // オフラインでも開けるように、アプリのファイルを端末に置いておく。
 // VERSION は python test/run.py が中身から自動で付ける（変わると、次に開いたとき新しい版に入れかわる）。
-const VERSION = '80e4e6b146';
+const VERSION = '1b6615ef55';
 const PREFIX = 'chip-kanri-', CACHE = PREFIX + VERSION;
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',

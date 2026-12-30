@@ -105,9 +105,9 @@
   };
 
   UI.openMults = () => UI.open('順位別の倍率', () => {
-    const m = CK.app.doc.mults, sum = CK.ratios(m), set = v => { CK.app.setMults(v); UI.render(); };
-    let sample = null; try { sample = CK.splitWeighted(700n, sum); } catch (e) { /* 全部0倍 */ }
-    return [h('p', { class: 'note' }, 'ここにない順位は配当なしです。端数は上の順位から1枚ずつ足します。'),
+    const m = CK.app.doc.mults, set = v => { CK.app.setMults(v); UI.render(); };
+    let sample = null; try { sample = N.rankShares(700n, m.length, m); } catch (e) { /* 全部0倍 */ }
+    return [h('p', { class: 'note' }, 'この比率で全部を分け、余りが出ないように100枚単位（少ないときは10枚単位）へ自動でそろえます。ここにない順位は配当なしです。'),
       h('ul', { class: 'each big' }, m.map((x, i) => h('li', {}, h('strong', {}, `${i + 1}位`), h('small', {}, sample ? `700枚なら ${CK.fmt(sample[i])}枚` : '配当なし'), btn('mini-amount', { 'data-key': 'mult' + i, onclick: () => UI.keypad(`${i + 1}位の倍率`, { value: x, decimal: true, presets: ['0.5', '1', '1.5', '2', '3'].map(v => ['', v]), onOk: v => set(m.map((y, k) => k === i ? v : y)) }) }, h('span', { class: 'num' }, x), h('small', {}, '倍'))))),
       h('div', { class: 'three' }, btn('sub', { onclick: () => set([...m, '0.25']) }, `${m.length + 1}位を足す`), btn('sub', { disabled: m.length <= 1, onclick: () => set(m.slice(0, -1)) }, `${m.length}位を外す`), btn('sub', { onclick: () => { CK.app.resetMults(); UI.render(); } }, '最初に戻す'))];
   });

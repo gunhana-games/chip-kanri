@@ -50,6 +50,13 @@
   // 順位の比で分ける。mults[0] が1位の倍率。足りない順位は0倍
   N.rankShares = (total, count, mults) => {
     const w = CK.ratios(Array.from({ length: count }, (_, i) => mults[i] === undefined ? '0' : mults[i]));
+    // きりのよい枚数にそろえる。100枚単位 → だめなら10枚単位 → 1枚単位。
+    // 合計が割り切れない・もらえるはずの順位が0枚になる・上下の順位が並んでしまうときは、細かい単位へ
+    for (const unit of [100n, 10n]) {
+      if (total % unit !== 0n) continue;
+      const a = CK.splitWeighted(total / unit, w);
+      if (w.every((x, i) => (x === 0n || a[i] > 0n) && w.every((y, j) => x <= y || a[i] > a[j]))) return a.map(x => x * unit);
+    }
     return CK.splitWeighted(total, w);
   };
   const shares = (kind, total, ids, mults) =>
