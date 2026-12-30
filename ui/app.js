@@ -33,10 +33,10 @@
 
   const view = () => {
     const mode = store.doc.mode, s = store.state(), any = CK.people.active(s).length > 0, tool = (n, t, f) => btn('tool', { 'data-key': 'tool' + n, onclick: f }, icon(n), h('span', {}, t));
-    return [h('header', { class: 'top' }, seg('モード', [['normal', '通常'], ['poker', 'ポーカー']], mode, m => { store.setMode(m); UI.render(); }, 'mode'), btn('undo', { disabled: !store.canUndo(mode), 'data-key': 'undo', onclick: undo }, icon('undo'), '取り消し')),
-      h('nav', { class: 'tools', 'aria-label': 'メニュー' }, tool('people', 'プレイヤー', UI.openPeople), mode === 'poker' && tool('plus', '補充', () => UI.openTopUp()), tool('rank', '順位', UI.openRank), tool('log', '履歴', UI.openLog), tool('help', '使い方', UI.openHelp), tool('more', '設定', UI.openMore)),
+    return [h('header', { class: 'top' }, seg('モード', [['normal', '通常'], ['poker', 'ポーカー']], mode, m => { store.setMode(m); UI.render(); }, 'mode'),
+      btn('tool', { disabled: !store.canUndo(mode), 'data-key': 'undo', onclick: undo }, icon('undo'), h('span', {}, '取り消し')), tool('rank', '順位', UI.openRank), tool('people', '人', UI.openPeople), tool('more', 'メニュー', UI.openMore)),
       any || (s.hand || (mode === 'normal' && s.pot > 0n)) ? [
-        h('main', { class: 'table' }, mode === 'normal' ? UI.normalPot(s) : UI.pokerPot(s), h('p', { class: 'guide' }, mode === 'normal' ? UI.normalGuide(s) : UI.pokerGuide(s)), h('div', { class: 'seats', 'data-scroll': 'seats' + mode }, mode === 'normal' ? UI.normalSeats(s) : UI.pokerSeats(s))),
+        h('main', { class: 'table' }, mode === 'normal' ? [UI.normalPot(s), UI.normalSeats(s)] : UI.pokerTable(s)),
         h('section', { class: 'panel', 'aria-label': '操作', 'data-scroll': 'panel' + mode }, mode === 'normal' ? UI.normalPanel(s) : UI.pokerPanel(s)),
       ] : empty(mode)];
   };
@@ -58,7 +58,7 @@
     else if (top) over.lastElementChild.querySelector('.sheet').focus({ preventScroll: true });
     // 番の人が一覧の外にいたら、見える所まで動かす
     const turn = mode === 'poker' && store.state().hand ? store.state().hand.turn : null;
-    if (turn && turn !== turnWas) { const el = root.querySelector('.seat.turn'), box = el && el.parentElement; if (el && (el.offsetTop < box.scrollTop || el.offsetTop + el.offsetHeight > box.scrollTop + box.clientHeight)) box.scrollTop = el.offsetTop - 8; }
+    if (turn && turn !== turnWas) { const el = root.querySelector('.seat.turn'), box = el && el.parentElement; if (el && box.classList.contains('grid') && (el.offsetTop < box.scrollTop || el.offsetTop + el.offsetHeight > box.scrollTop + box.clientHeight)) box.scrollTop = el.offsetTop - 8; }
     turnWas = turn;
   };
 

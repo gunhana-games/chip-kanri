@@ -9,25 +9,34 @@
   const card = on => h('i', { class: 'card' + (on ? ' on' : '') });
 
   const potName = (i, n) => i ? `サイドポット${n > 2 ? i : ''}` : 'メインポット';
-  UI.pokerPot = s => {
-    const hd = s.hand, total = K.potTotal(hd), pots = K.livePots(s), split = pots.length > 1;
-    return [UI.pot(total, split ? 'ポット合計' : hd ? 'メインポット' : 'ポット', {
-      side: hd && h('div', { class: 'street' }, h('div', { class: 'cards', 'aria-hidden': 'true' }, [0, 1, 2, 3, 4].map(i => card(i < K.CARDS[hd.street]))), h('strong', {}, K.STREETS[hd.street])),
-    }), split && h('ul', { class: 'pots' }, pots.map((p, i) => h('li', { class: i ? '' : 'main-pot' }, h('span', {}, potName(i, pots.length)), h('b', {}, UI.num(p.amount)))))];
+  // 席の場所（卓の幅・高さに対する%）。上から時計回り
+  const R = 82.5, L_ = 17.5;
+  const SPOTS = { 1: [[50, 10]], 2: [[50, 10], [50, 90]], 3: [[50, 10], [R, 80], [L_, 80]], 4: [[L_, 20], [R, 20], [R, 80], [L_, 80]], 5: [[50, 10], [R, 36], [R, 80], [L_, 80], [L_, 36]],
+    6: [[L_, 15], [R, 15], [R, 50], [R, 85], [L_, 85], [L_, 50]], 7: [[50, 10], [R, 30], [R, 58], [R, 86], [L_, 86], [L_, 58], [L_, 30]], 8: [[50, 9], [R, 25], [R, 50], [R, 75], [50, 91], [L_, 75], [L_, 50], [L_, 25]] };
+
+  // 8人までは卓を囲む形。それより多いときや、枚数がとても長いときは、カードの並びにする
+  UI.pokerTable = s => {
+    const hd = s.hand, all = P.active(s), total = K.potTotal(hd), pots = K.livePots(s), split = pots.length > 1, spots = SPOTS[all.length];
+    const round = spots && [total, ...all.map(p => p.stack)].every(n => CK.fmt(n).length <= 9);
+    const label = split ? 'ポット合計' : hd ? 'メインポット' : 'ポット';
+    const street = hd && h('div', { class: 'street' }, h('div', { class: 'cards', 'aria-hidden': 'true' }, [0, 1, 2, 3, 4].map(i => card(i < K.CARDS[hd.street]))), h('strong', {}, K.STREETS[hd.street]));
+    const parts = split && h('ul', { class: 'pots' }, pots.map((p, i) => h('li', { class: i ? '' : 'main-pot' }, h('span', {}, potName(i, pots.length)), h('b', {}, UI.num(p.amount)))));
+    if (!round) return [UI.pot(total, label, { side: street }), parts, h('div', { class: 'seats grid', 'data-scroll': 'seatspoker' }, all.map(p => seatOf(s, p)))];
+    return h('div', { class: `seats felt n${all.length}` },
+      h('div', { class: 'oval', 'data-pot': true }, !split && total > 0n && UI.chipStacks(total), h('span', {}, label), h('b', {}, UI.num(total, { key: 'pot' })), parts, street),
+      all.map((p, i) => { const el = seatOf(s, p); el.style.left = spots[i][0] + '%'; el.style.top = spots[i][1] + '%'; return el; }));
   };
 
-  UI.pokerSeats = s => {
-    const hd = s.hand, seat = hd || K.seating(s);
-    return P.active(s).map(p => {
-      const q = hd && hd.p[p.id], turn = hd && hd.turn === p.id, tags = [];
-      if (seat && seat.button === p.id) tags.push(h('span', { class: 'tag d' }, 'D'));
-      if (seat && seat.sb === p.id && s.set.sb > 0n) tags.push(h('span', { class: 'tag' }, 'SB'));
-      if (seat && seat.bb === p.id && s.set.bb > 0n) tags.push(h('span', { class: 'tag' }, 'BB'));
-      const state = q ? (q.folded ? 'フォールド' : p.stack === 0n ? 'オールイン' : q.bet > 0n ? `ベット ${CK.fmt(q.bet)}` : q.at !== null ? 'チェック' : '') : p.out ? '休み' : hd ? '次から参加' : p.stack === 0n ? 'チップなし' : '';
-      const off = (q && q.folded) || p.out || (hd && !q) || (!hd && p.stack === 0n);
-      return btn(`seat${turn ? ' turn' : ''}${off ? ' off' : ''}${q && !q.folded && p.stack === 0n ? ' allin' : ''}`, { 'data-pid': p.id, 'data-key': 'seat' + p.id, 'aria-current': turn ? 'true' : null, onclick: () => person(p.id) },
-        h('span', { class: 'seat-top' }, h('span', { class: 'seat-name' }, p.name), tags), h('span', { class: 'seat-num' }, UI.num(p.stack, { key: p.id })), h('span', { class: 'seat-state' }, state));
-    });
+  const seatOf = (s, p) => {
+    const hd = s.hand, seat = hd || K.seating(s), q = hd && hd.p[p.id], turn = hd && hd.turn === p.id, tags = [];
+    if (seat && seat.button === p.id) tags.push(h('span', { class: 'tag d' }, 'D'));
+    if (seat && seat.sb === p.id && s.set.sb > 0n) tags.push(h('span', { class: 'tag' }, 'SB'));
+    if (seat && seat.bb === p.id && s.set.bb > 0n) tags.push(h('span', { class: 'tag' }, 'BB'));
+    const show = picking(s), can = show && show.pots[show.at].ids.includes(p.id), won = show && (win[show.at] || []).includes(p.id);
+    const state = show ? (won ? '勝ち' : can ? '' : q && !q.folded ? '対象外' : '降りた') : turn ? 'この人の番' : q ? (q.folded ? '降りた' : p.stack === 0n ? 'オールイン' : q.bet > 0n ? `ベット ${CK.fmt(q.bet)}` : q.at !== null ? 'チェック' : '') : p.out ? '休み' : hd ? '次から参加' : p.stack === 0n ? 'チップなし' : '';
+    const off = show ? !can : (q && q.folded) || p.out || (hd && !q) || (!hd && p.stack === 0n);
+    return btn(`seat${turn ? ' turn' : ''}${won ? ' won' : ''}${can && !won ? ' can' : ''}${off ? ' off' : ''}${q && !q.folded && p.stack === 0n ? ' allin' : ''}`, { 'data-pid': p.id, 'data-key': 'seat' + p.id, 'aria-current': turn ? 'true' : null, 'aria-pressed': show ? String(!!won) : null, disabled: show && !can, onclick: () => show ? show.pick(p.id) : person(p.id) },
+      h('span', { class: 'seat-top' }, h('span', { class: 'seat-name' }, p.name), tags), h('span', { class: 'seat-num' }, UI.num(p.stack, { key: p.id })), h('span', { class: 'seat-state' }, state));
   };
 
   const person = id => UI.open(P.name(CK.app.state(), id), () => {
@@ -71,57 +80,50 @@
     });
   };
 
-  UI.pokerGuide = s => {
-    const hd = s.hand;
-    if (!hd) return '名前を押すと、補充・休み・ディーラーを選べます';
-    if (hd.phase === 'bet') return `${P.name(s, hd.turn)} さんの番です。下から1つ選んでください`;
-    return hd.phase === 'next' ? '全員の枚数がそろいました' : 'カードを見せ合って、勝った人を決めます';
-  };
-
   // 押すと何が起きるかを、名前の下に書く。並びは、左上から順に強気になる
   const choice = (cls, key, title, text, act, off) => btn('act ' + cls, { 'data-key': key, disabled: off, onclick: act }, title, h('small', {}, text));
   const betting = s => {
     const L = K.legal(s), who = P.name(s, L.id), full = CK.fmt;
-    return [h('div', { class: 'now' }, h('strong', {}, who), h('span', {}, 'の番'), h('small', {}, L.owe > 0n ? ['続けるには ', h('b', {}, full(L.call)), '枚'] : '0枚のまま続けられます')),
-      h('div', { class: 'acts' },
+    return [h('div', { class: 'acts' },
         choice('fold', 'fold', 'フォールド', '降りる', () => act('fold')),
         L.canCheck ? choice('call', 'call', 'チェック', '出さずに次の人へ', () => act('check')) : choice('call', 'call', 'コール', L.callAllIn ? `残り${full(L.call)}枚で続ける` : `${full(L.call)}枚出して続ける`, () => act('call')),
         choice('raise', 'raise', L.isBet ? 'ベット' : 'レイズ', L.canRaise ? (L.isBet ? `賭ける・${full(L.minTo)}枚から` : `合計${full(L.minTo)}枚から上げる`) : '今はできません', () => raise(L), !L.canRaise),
         choice('allin', 'allin', 'オールイン', `手持ち${full(L.stack)}枚を全部`, () => UI.preview(`${who} のオールイン`, t => K.act(t, 'allin'), null, '全部出す'), !L.canAllIn))];
   };
 
-  // 勝者を選ぶ。メインの勝者にサイドの権利があれば、サイドも同じ人になる（あとで変えられる）
-  const showdown = s => {
-    const hd = s.hand, pots = K.pots(hd), sign = s.no + '/' + s.history.length;
-    if (winFor !== sign) { winFor = sign; win = {}; pots.forEach((p, i) => { if (p.ids.length === 1) win[i] = p.ids.slice(); }); }
-    const list = () => pots.map((_, i) => win[i] || []), fn = t => K.award(t, list());
-    const pick = (i, id) => {
-      const now = win[i] || []; win[i] = now.includes(id) ? now.filter(x => x !== id) : [...now, id];
-      for (let k = i + 1; k < pots.length; k++) { if (pots[k].ids.length === 1) continue; const same = win[i].filter(x => pots[k].ids.includes(x)); win[k] = same; }
+  // 勝者を選ぶ。卓の席を押して決める。メインの勝者にサイドの権利があれば、サイドも同じ人になる（あとで変えられる）
+  let at = 0;
+  const picking = s => {
+    const hd = s.hand; if (!hd || hd.phase !== 'show') return null;
+    const pots = K.pots(hd), sign = s.no + '/' + s.history.length;
+    if (winFor !== sign) { winFor = sign; win = {}; at = 0; pots.forEach((p, i) => { if (p.ids.length === 1) win[i] = p.ids.slice(); }); }
+    const pick = id => {
+      const now = win[at] || []; win[at] = now.includes(id) ? now.filter(x => x !== id) : [...now, id];
+      for (let k = at + 1; k < pots.length; k++) { if (pots[k].ids.length === 1) continue; win[k] = win[at].filter(x => pots[k].ids.includes(x)); }
       UI.render();
     };
-    const alone = pots.every(p => p.ids.length === 1);
-    return [h('div', { class: 'now' }, h('strong', {}, alone ? P.name(s, pots[0].ids[0]) : '勝った人は？'), h('small', {}, alone ? 'ほかの全員が降りました' : hd.street < 3 ? '残りのカードを全部開いてから選ぶ' : '同点なら、2人以上を選ぶ')),
-      !alone && pots.map((p, i) => h('div', { class: 'award' }, h('h3', {}, potName(i, pots.length), h('b', {}, CK.fmt(p.amount))),
-        h('div', { class: 'picks' }, p.ids.map(id => btn('pick', { 'data-key': `win${i}${id}`, 'aria-pressed': String((win[i] || []).includes(id)), onclick: () => pick(i, id) }, h('strong', {}, P.name(s, id))))))),
+    return { pots, at, pick };
+  };
+  const showdown = s => {
+    const hd = s.hand, { pots } = picking(s), fn = t => K.award(t, pots.map((_, i) => win[i] || [])), alone = pots.every(p => p.ids.length === 1);
+    return [h('div', { class: 'now' }, h('strong', {}, alone ? `${P.name(s, pots[0].ids[0])} の勝ち` : '勝った人を押してください'), h('small', {}, alone ? 'ほかの全員が降りました' : hd.street < 3 ? '先に、残りのカードを全部開く' : '同点なら2人以上')),
+      pots.length > 1 && h('div', { class: 'award-tabs' }, pots.map((p, i) => btn('award', { 'aria-pressed': String(i === at), 'data-key': 'pot' + i, onclick: () => { at = i; UI.render(); } }, h('span', {}, potName(i, pots.length)), h('b', {}, CK.fmt(p.amount)), h('small', {}, (win[i] || []).map(id => P.name(s, id)).join('・') || '勝者をえらぶ')))),
       UI.exec(fn, `${CK.fmt(K.potTotal(hd))}枚を渡す`, () => UI.preview('この内容で渡しますか？', fn, () => { const e = CK.app.state().history.slice(-1)[0]; UI.toast(e.title); }, '渡す'))];
   };
 
   const between = s => {
-    const seat = K.seating(s), x = s.set, n = id => P.name(s, id);
+    const seat = K.seating(s), x = s.set;
     if (!seat) return [h('p', { class: 'hint' }, 'チップを持っている人が2人以上になると始められます。'), h('div', { class: 'two' }, btn('sub', { onclick: () => UI.openTopUp() }, '補充する'), btn('main', { onclick: UI.openPeople }, '人を追加する'))];
-    return [h('div', { class: 'now' }, h('strong', {}, `${s.no + 1}回目の勝負`), h('small', {}, `ディーラーは ${n(seat.button)}`)),
-      h('ul', { class: 'posts' }, x.ante > 0n && h('li', {}, h('span', {}, '参加費'), h('strong', {}, '全員'), h('b', {}, CK.fmt(x.ante))), h('li', {}, h('span', {}, '最初の賭け SB'), h('strong', {}, n(seat.sb)), h('b', {}, CK.fmt(x.sb))), h('li', {}, h('span', {}, '最初の賭け BB'), h('strong', {}, n(seat.bb)), h('b', {}, CK.fmt(x.bb)))),
-      h('div', { class: 'who-row' }, h('span', { class: 'hint' }, 'カードを2枚ずつ配ってから始めます'), btn('text', { onclick: UI.openPokerSet }, '枚数を変える')),
+    return [h('div', { class: 'now' }, h('strong', {}, `${s.no + 1}回目の勝負`), h('small', {}, 'カードを2枚ずつ配ってから始めます')),
+      h('div', { class: 'who-row' }, h('span', { class: 'blinds' }, [['SB', x.sb], ['BB', x.bb], x.ante > 0n && ['参加費', x.ante]].filter(Boolean).map(([t, n]) => h('span', {}, t, h('b', {}, CK.fmt(n))))), btn('text', { onclick: UI.openPokerSet }, '枚数を変える')),
       btn('main', { 'data-key': 'exec', onclick: () => UI.run(K.start) }, '勝負を始める')];
   };
 
   UI.pokerPanel = s => {
-    const hd = s.hand; let body;
+    const hd = s.hand;
     if (!hd) return between(s);
-    if (hd.phase === 'bet') body = betting(s);
-    else if (hd.phase === 'show') body = showdown(s);
-    else body = [h('div', { class: 'now' }, h('strong', {}, `次は${K.STREETS[hd.street + 1]}`), h('small', {}, OPEN[hd.street + 1])), btn('main', { 'data-key': 'exec', onclick: () => UI.run(K.next) }, `開いたので、${K.STREETS[hd.street + 1]}へ進む`)];
-    return [body, btn('text cancel', { onclick: () => UI.confirm('この勝負を取りやめますか？', '出した枚数を全員に戻します。「取り消し」で続きに戻れます。', '取りやめる', () => UI.run(K.cancel), true) }, 'この勝負を取りやめる')];
+    if (hd.phase === 'bet') return betting(s);
+    if (hd.phase === 'show') return showdown(s);
+    return [h('div', { class: 'now' }, h('strong', {}, `次は${K.STREETS[hd.street + 1]}`), h('small', {}, OPEN[hd.street + 1])), btn('main', { 'data-key': 'exec', onclick: () => UI.run(K.next) }, `開いたので、${K.STREETS[hd.street + 1]}へ進む`)];
   };
 })();

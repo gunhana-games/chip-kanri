@@ -115,6 +115,7 @@
           btn('sub', { onclick: () => UI.run(s => { let t = s; for (let i = 0; i < count; i++) t = engine().add(t, CK.people.freeName(t)); return t; }) }, '追加')),
         other.length > 0 && btn('sub wide', { onclick: () => UI.run(s => other.reduce((t, p) => engine().add(t, p.name), s)) }, `${mode === 'normal' ? 'ポーカー' : '通常モード'}と同じ人を入れる（${other.length}人）`),
         act.length > 0 && h('p', { class: 'note' }, mode === 'poker' ? '並び順が、席の順番（時計回り）になります。矢印で動かせます。' : '名前を押すと変えられます。矢印で並べかえられます。'),
+        mode === 'normal' && act.length > 1 && btn('sub wide', { 'data-key': 'toteams', onclick: UI.openTeams }, 'チーム分け'),
         h('ul', { class: 'people' }, act.map((p, i) => {
           const name = h('input', { type: 'text', maxlength: 30, 'aria-label': `${p.name} の名前を変更`, 'data-key': 'name' + p.id, enterkeyhint: 'done', autocomplete: 'off', onchange: e => { UI.run(s => CK.people.rename(mode, s, p.id, e.target.value)); UI.render(); }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) e.target.blur(); } });
           name.value = p.name;
@@ -127,7 +128,7 @@
   };
 
   // ---- その他（新規・データ） ----
-  UI.openMore = () => UI.open('設定とデータ', () => {
+  UI.openMore = () => UI.open('メニュー', () => {
     const mode = CK.app.doc.mode, label = mode === 'normal' ? '通常モード' : 'ポーカーモード', engine = mode === 'normal' ? CK.normal : CK.poker, d = CK.app.doc;
     const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
       const f = e.target.files[0]; if (!f) return;
@@ -138,7 +139,10 @@
       e.target.value = '';
     } });
     const line = (title, text, act, danger) => btn('line' + (danger ? ' danger' : ''), { onclick: act }, h('strong', {}, title), h('span', {}, text));
+    const tile = (n, t, f) => btn('tile', { 'data-key': 'tile' + n, onclick: f }, icon(n), t);
     return [
+      h('div', { class: 'tiles' }, tile('log', '履歴', UI.openLog), tile('help', '使い方', UI.openHelp), mode === 'normal' ? tile('people', 'チーム分け', UI.openTeams) : tile('plus', '補充', () => UI.openTopUp())),
+      mode === 'poker' && CK.app.state().hand && line('この勝負を取りやめる', '出した枚数を全員に戻す', () => UI.confirm('この勝負を取りやめますか？', '出した枚数を全員に戻します。「取り消し」で続きに戻れます。', '取りやめる', () => { UI.closeAll(); UI.run(CK.poker.cancel); }, true), true),
       h('h3', {}, label),
       mode === 'normal' ? line('順位別の倍率（自分で決めるとき）', d.mults.map((m, i) => `${i + 1}位 ${m}倍`).join('、'), UI.openMults) : line('チップとブラインドの設定', '初期チップ・アンティ・SB・BB', UI.openPokerSet),
       line('新しいゲームを始める', mode === 'normal' ? '今の人のまま、全員0枚に戻す' : '今の人のまま、全員を初期チップに戻す', () => UI.confirm('新しいゲームを始めますか？', [`${label}の残高と履歴を消して、${mode === 'normal' ? '全員0枚' : `全員 ${CK.fmt(CK.app.state().set.initial)}枚`}から始めます。退席した人は一覧から消えます。`, '「取り消し」で元に戻せます。'], '始める', () => { UI.closeAll(); UI.resetForms(); UI.run(engine.newGame); })),

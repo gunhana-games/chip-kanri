@@ -47,6 +47,30 @@
     return done(s, next, 'collect', `${ids.length}人から ${CK.fmt(per)}枚ずつ集めた`);
   };
 
+  // ---- チーム戦。p.team はチームの番号（1＝A）。なければ、どこにも入っていない ----
+  N.TEAMS = ['A', 'B', 'C', 'D', 'E', 'F'];
+  N.setTeam = (s, id, team) => {
+    P.get(s, id);
+    if (team !== null && !(Number.isInteger(team) && team >= 1 && team <= N.TEAMS.length)) CK.fail('そのチームはありません');
+    return { ...s, players: s.players.map(p => { if (p.id !== id) return p; const { team: _, ...q } = p; return team ? { ...q, team } : q; }) };
+  };
+  N.teams = s => N.TEAMS.map((x, i) => ({ team: i + 1, name: 'チーム' + x, ids: P.active(s).filter(p => p.team === i + 1).map(p => p.id) })).filter(t => t.ids.length);
+  // 選んだチームから per 枚ずつ。チームの中では人数で等分する（端数は並びの上の人から）
+  N.teamCollect = (s, teams, per) => {
+    const list = N.teams(s).filter(t => teams.includes(t.team));
+    if (N.teams(s).length < 2) CK.fail('2つ以上のチームに分けてください');
+    if (!list.length) CK.fail('集めるチームを選んでください');
+    positive(per);
+    const ch = list.flatMap(t => CK.splitEven(per, t.ids.length).map((x, i) => [t.ids[i], -x]));
+    return done(s, apply(s, ch, per * BigInt(list.length)), 'collect', `${list.length}チームから ${CK.fmt(per)}枚ずつ集めた`);
+  };
+  // 勝ったチームがポットを全部もらい、チームの中で等分する
+  N.teamWin = (s, team) => {
+    if (s.pot === 0n) CK.fail('ポットが空です');
+    const t = N.teams(s).find(x => x.team === team) || CK.fail('勝ったチームを選んでください');
+    return done(s, apply(s, CK.splitEven(s.pot, t.ids.length).map((x, i) => [t.ids[i], x]), -s.pot), 'payout', `${t.name} の勝ち`);
+  };
+
   // 順位の比で分ける。mults[0] が1位の倍率。足りない順位は0倍
   N.rankShares = (total, count, mults) => {
     const w = CK.ratios(Array.from({ length: count }, (_, i) => mults[i] === undefined ? '0' : mults[i]));

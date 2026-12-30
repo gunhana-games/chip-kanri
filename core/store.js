@@ -124,7 +124,7 @@
   const validate = d => {
     need(d && d.v === 1, '版');
     const n = d.normal.state, k = d.poker.state;
-    const normal = { ...base(n, p => ({ bal: big(p.bal, true) })), pot: big(n.pot) };
+    const normal = { ...base(n, p => Object.assign({ bal: big(p.bal, true) }, p.team ? { team: (need(int(p.team) <= CK.normal.TEAMS.length, 'チーム'), p.team) } : {})), pot: big(n.pot) };
     const poker = base(k, p => Object.assign({ stack: big(p.stack), buyin: big(p.buyin) }, p.out ? { out: true } : {}));
     const ids = new Set(poker.players.map(p => p.id));
     poker.no = int(k.no); poker.hand = hand(k.hand, ids);
