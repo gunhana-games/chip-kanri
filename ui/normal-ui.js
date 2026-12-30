@@ -52,6 +52,14 @@
 
   const who = (label, n, all, none) => h('div', { class: 'who-row' }, h('span', {}, label, h('b', {}, n + '人')), btn('text', { onclick: redo(all) }, '全員'), btn('text', { onclick: redo(none) }, '外す'));
 
+  // 人数に合わせた配当の一覧。まだ選んでいない順位も、もらえる枚数を先に見せる
+  const planRows = (s, ids, total) => {
+    const { n, same } = N.round(s), plan = total > 0n && n ? N.autoShares(total, n) : [], T = BigInt(n);
+    const times = x => { const v = x * T * 20n / total; const r = Number((v + 1n) / 2n) / 10; return r === 1 ? 'そのまま' : r === .5 ? '半分' : r + '倍'; };
+    return h('div', { class: 'plan' }, n > 0 && h('p', { class: 'hint' }, `${n}人が${same ? '' : '平均'}${CK.fmt(total / T)}枚ずつの勝負。${plan.length + 1}位から下は0枚`),
+      h('ol', { class: 'plan-list' }, plan.map((x, i) => h('li', { class: ids[i] ? '' : i === ids.length ? 'next' : 'yet' }, h('span', {}, `${i + 1}位`), h('strong', {}, ids[i] ? name(ids[i]) : i === ids.length ? '← 名前を押す' : '—'), h('small', {}, times(x)), h('b', {}, CK.fmt(x))))));
+  };
+
   // 順位ごとの倍率と、今の計算での枚数
   const rankRows = (ids, total) => {
     const mults = CK.app.doc.mults; let get = null;
@@ -66,18 +74,20 @@
     const f = F.collect, ids = collectIds(), fn = s => N.collect(s, ids, f.amt);
     return [who('集める人', ids.length, () => { f.ids = null; }, () => { f.ids = []; }),
       UI.amount('1人あたり', f.amt, v => { f.amt = v; }),
-      UI.exec(fn, `合計 ${CK.fmt(f.amt * BigInt(ids.length))}枚を集める`, () => UI.preview('この内容で集めますか？', fn, null, '集める'))];
+      UI.exec(fn, `合計 ${CK.fmt(f.amt * BigInt(ids.length))}枚を集める`, () => UI.preview('この内容で集めますか？', fn, () => UI.toast(`${CK.fmt(f.amt * BigInt(ids.length))}枚を集めました。勝負がついたら「配当」へ`), '集める'))];
   };
 
   const payout = s => {
-    const f = F.payout, total = f.full ? s.pot : f.amt, spec = { kind: f.kind, ids: f.ids, amount: total, mults: CK.app.doc.mults, amounts: f.each }, fn = st => N.payout(st, spec);
+    const f = F.payout, total = f.full ? s.pot : f.amt, spec = { kind: f.kind, ids: f.ids, amount: total, mults: CK.app.doc.mults, auto: CK.app.doc.rankAuto, amounts: f.each }, fn = st => N.payout(st, spec);
     const all = () => { f.ids = people().map(p => p.id); }, none = () => { f.ids = []; };
-    return [seg('配り方', [['all', '総取り'], ['even', '均等'], ['rank', '順位別'], ['custom', '個別']], f.kind, redo(v => { if (v === 'all') f.ids = f.ids.slice(0, 1); f.kind = v; })),
-      f.kind === 'all' ? h('p', { class: 'hint' }, f.ids.length ? [h('b', {}, name(f.ids[0])), ' がポットを全部もらいます'] : '勝った人の名前を押してください') : who('もらう人', f.ids.length, all, none),
-      (f.kind === 'even' || f.kind === 'rank') && [seg('配る枚数', [[true, `ポット全部`], [false, '枚数を決める']], f.full, redo(v => { f.full = v; }), 'thin'), !f.full && UI.amount('配る合計', f.amt, v => { f.amt = v; }, s.pot)],
-      f.kind === 'rank' && rankRows(f.ids, total),
+    return [seg('配り方', [['all', '総取り', '1人が全部'], ['even', '均等', '同じ枚数'], ['rank', '順位別', '順位で差'], ['custom', '個別', '1人ずつ']], f.kind, redo(v => { if (v === 'all') f.ids = f.ids.slice(0, 1); f.kind = v; })),
+      f.kind === 'all' ? h('p', { class: 'hint' }, f.ids.length ? [h('b', {}, name(f.ids[0])), ' がポットを全部もらいます'] : '1人がポットを全部もらう分け方です') : f.kind !== 'rank' && who('もらう人', f.ids.length, all, none),
+      (f.kind === 'even' || f.kind === 'rank') && !f.full && UI.amount('配る合計', f.amt, v => { f.amt = v; }, s.pot),
+      f.kind === 'rank' && s.pot > 0n && (CK.app.doc.rankAuto ? planRows(s, f.ids, total) : rankRows(f.ids, total)),
+      s.pot > 0n && (f.kind === 'even' || f.kind === 'rank') && h('div', { class: 'who-row links' }, btn('text', { onclick: redo(() => { f.full = !f.full; f.amt = 0n; }) }, f.full ? '一部だけ配る' : 'ポットを全部配る'),
+        f.kind === 'rank' && [btn('text', { onclick: () => { CK.app.setRankAuto(!CK.app.doc.rankAuto); UI.render(); } }, CK.app.doc.rankAuto ? '倍率を自分で決める' : '人数に合わせて自動'), btn('text', { disabled: !f.ids.length, onclick: redo(none) }, '選び直す')]),
       f.kind === 'custom' && eachRows(f.ids, f.each, 'もらう人の名前を押してください', s.pot),
-      UI.exec(fn, `${CK.fmt(f.kind === 'custom' ? CK.sum(f.ids.map(id => f.each[id] || 0n)) : f.kind === 'all' ? s.pot : total)}枚を配当する`, () => UI.preview('この内容で配当しますか？', fn, () => { f.ids = []; f.each = {}; }, '配当する'))];
+      UI.exec(fn, `${CK.fmt(f.kind === 'custom' ? CK.sum(f.ids.map(id => f.each[id] || 0n)) : f.kind === 'all' ? s.pot : total)}枚を配当する`, () => UI.preview('この内容で配当しますか？', fn, () => { f.ids = []; f.each = {}; UI.toast('配当しました'); }, '配当する'))];
   };
 
   const LABEL = {
@@ -91,17 +101,24 @@
     const set = (key, other) => [() => { f[key] = people().map(p => p.id).filter(id => !f[other].includes(id)); }, () => { f[key] = []; }];
     const basis = seg('枚数の決め方', f.kind === 'custom' ? [['each', '支払いも1人ずつ'], ['total', '支払いは等分']] : [['each', '1人あたり'], ['total', '全員の合計']], f.basis, redo(v => { f.basis = v; }), 'thin');
     const [all, none] = f.role === 'from' ? set('from', 'to') : set('to', 'from');
-    return [seg('分け方', [['head', '人数分'], ['even', '均等'], ['rank', '順位別'], ['custom', '自由']], f.kind, redo(v => { f.kind = v; })),
+    return [seg('分け方', [['head', '人数分', '相手ごとに'], ['even', '均等', '等しく分ける'], ['rank', '順位別', '順位で差'], ['custom', '自由', '1人ずつ']], f.kind, redo(v => { f.kind = v; })),
       h('div', { class: 'who-row roles' }, seg('選ぶ相手', [['from', `支払う ${f.from.length}人`], ['to', `受け取る ${f.to.length}人`]], f.role, redo(v => { f.role = v; }), 'role'), btn('text', { onclick: redo(all) }, f.from.length + f.to.length ? '残り全員' : '全員'), btn('text', { onclick: redo(none) }, '外す')),
       f.kind === 'custom' && basis,
       f.kind !== 'custom' ? UI.amount(LABEL[f.kind][f.basis], f.amt, v => { f.amt = v; }, undefined, basis) : [f.basis === 'each' && [h('h3', {}, '支払う枚数'), eachRows(f.from, f.pays, '「支払う」を選び、名前を押してください')], h('h3', {}, '受け取る枚数'), eachRows(f.to, f.gets, '「受け取る」を選び、名前を押してください')],
       f.kind === 'rank' && rankRows(f.to, f.basis === 'each' ? f.amt * BigInt(f.from.length) : f.amt),
-      UI.exec(fn, `合計 ${CK.fmt(sum)}枚を動かす`, () => UI.preview('この内容で動かしますか？', fn, () => { f.from = []; f.to = []; f.role = 'from'; f.pays = {}; f.gets = {}; }, '実行する'))];
+      UI.exec(fn, `合計 ${CK.fmt(sum)}枚を動かす`, () => UI.preview('この内容で動かしますか？', fn, () => { f.from = []; f.to = []; f.role = 'from'; f.pays = {}; f.gets = {}; UI.toast('チップを動かしました'); }, '実行する'))];
+  };
+
+  // 名前の一覧のすぐ上に出す、今やること
+  UI.normalGuide = s => {
+    if (F.tab === 'collect') return '名前を押すと、集める人を選べます';
+    if (F.tab === 'payout') return s.pot === 0n ? 'ポットが空です。先に「集める」で集めます' : { all: '勝った人を1人押してください', even: 'もらう人を押してください', rank: '1位の人から順に押してください', custom: 'もらう人を押してください' }[F.payout.kind];
+    return F.free.role === 'from' ? '支払う人を押してください（赤）' : F.free.kind === 'rank' ? '受け取る人を1位から順に押してください（緑）' : '受け取る人を押してください（緑）';
   };
 
   UI.normalPanel = s => {
     prune();
-    return [seg('操作', [['collect', '集める'], ['payout', '配当'], ['free', '自由分配']], F.tab, redo(v => { F.tab = v; }), 'tabs'), { collect, payout, free }[F.tab](s)];
+    return [seg('操作', [['collect', '集める', '人 → ポット'], ['payout', '配当', 'ポット → 人'], ['free', '自由分配', '人 → 人']], F.tab, redo(v => { F.tab = v; }), 'tabs'), { collect, payout, free }[F.tab](s)];
   };
 
   UI.openMults = () => UI.open('順位別の倍率', () => {

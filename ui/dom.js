@@ -21,14 +21,15 @@
     undo: 'M4 9h10a6 6 0 0 1 0 12H9M4 9l5-5M4 9l5 5', people: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21c0-4 3-6 7-6s7 2 7 6M16 3.5a4 4 0 0 1 0 7M18 15.5c2.5.8 4 2.5 4 5.5',
     rank: 'M5 21V11M12 21V4M19 21v-6', log: 'M4 6h16M4 12h16M4 18h10', more: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 4.500v5M8 14.500v5',
     plus: 'M12 5v14M5 12h14', close: 'M6 6l12 12M18 6 6 18', up: 'M6 15l6-6 6 6', down: 'M6 9l6 6 6-6', back: 'M9 5H21v14H9l-6-7ZM12 9l6 6M18 9l-6 6',
+    help: 'M12 21.5a9.500 9.500 0 1 0 0-19 9.500 9.500 0 0 0 0 19ZM9.300 9.300a2.800 2.800 0 1 1 4 2.600c-.9.4-1.300 1-1.300 1.900M12 17v.2', share: 'M12 15V3M8 7l4-4 4 4M5 12v8h14v-8',
     check: 'M5 12.500l5 5L20 7', arrow: 'M4 12h15M13 6l6 6-6 6',
   };
   UI.icon = n => g('svg', { viewBox: '0 0 24 24', class: 'icon', 'aria-hidden': 'true' }, g('path', { d: ICON[n] }));
 
   UI.btn = (cls, props, ...kids) => h('button', { type: 'button', class: cls, ...props }, ...kids);
-  // 横に並ぶ切り替え。items: [値, 文字]
+  // 横に並ぶ切り替え。items: [値, 文字, 短い説明]
   UI.seg = (label, items, now, pick, cls) => h('div', { class: 'seg ' + (cls || ''), role: 'group', 'aria-label': label },
-    items.map(([v, text]) => UI.btn('', { 'aria-pressed': String(v === now), 'data-key': label + v, onclick: () => pick(v) }, text)));
+    items.map(([v, text, sub]) => UI.btn('', { 'aria-pressed': String(v === now), 'data-key': label + v, onclick: () => pick(v) }, text, sub && h('small', {}, sub))));
 
   // ---- チップの絵 ----
   // 位ごとの色：1 白、10 赤、100 青、1000 緑、万 黒、十万 紫、以下くり返し

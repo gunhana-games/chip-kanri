@@ -6,7 +6,7 @@
   const ENGINE = { normal: () => CK.normal, poker: () => CK.poker };
   const DEFAULT_MULTS = ['2', '1', '0.5'];
   const fresh = () => ({
-    v: 1, mode: 'normal', mults: DEFAULT_MULTS.slice(),
+    v: 1, mode: 'normal', mults: DEFAULT_MULTS.slice(), rankAuto: true,
     normal: { state: CK.normal.create(), undo: [] }, poker: { state: CK.poker.create(), undo: [] },
   });
 
@@ -68,12 +68,13 @@
 
     store.setMode = mode => { store.doc = { ...store.doc, mode }; store.save(); };
     store.setMults = mults => { CK.ratios(mults); store.doc = { ...store.doc, mults }; store.save(); };
+    store.setRankAuto = on => { store.doc = { ...store.doc, rankAuto: on }; store.save(); };
     store.resetMults = () => store.setMults(DEFAULT_MULTS.slice());
     store.resetAll = mode => store.commit(mode, () => ENGINE[mode]().create());
 
     store.exportText = () => {
       const d = store.doc;
-      return CK.toJSON({ app: 'chip-kanri', v: 1, savedAt: new Date().toISOString(), mode: d.mode, mults: d.mults, normal: { state: d.normal.state }, poker: { state: d.poker.state } }, 1);
+      return CK.toJSON({ app: 'chip-kanri', v: 1, savedAt: new Date().toISOString(), mode: d.mode, mults: d.mults, rankAuto: d.rankAuto, normal: { state: d.normal.state }, poker: { state: d.poker.state } }, 1);
     };
     // 中身を確かめるだけ。問題がなければ、入れかえに使う doc を返す
     store.readImport = text => {
@@ -133,6 +134,6 @@
     need(poker.set.sb <= poker.set.bb, 'ブラインド');
     CK.normal.check(normal); CK.poker.check(poker);
     const mults = list(d.mults).map(str); CK.ratios(mults);
-    return { v: 1, mode: d.mode === 'poker' ? 'poker' : 'normal', mults, normal: { state: normal, undo: [] }, poker: { state: poker, undo: [] } };
+    return { v: 1, mode: d.mode === 'poker' ? 'poker' : 'normal', mults, rankAuto: d.rankAuto !== false, normal: { state: normal, undo: [] }, poker: { state: poker, undo: [] } };
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -34,7 +34,7 @@
   };
   K.leave = (s, id) => {
     const p = P.get(s, id);
-    if (K.inPlay(s, id)) CK.fail('勝負中の人は削除できません。先にフォールドするか、ハンドを終えてください');
+    if (K.inPlay(s, id)) CK.fail('勝負中の人は削除できません。先にフォールドするか、勝負を終えてください');
     return done(s, P.patch(s, id, { left: true }), 'people', `${p.name} を削除`, `手持ち ${CK.fmt(p.stack)}枚は順位表に残ります`);
   };
   K.setOut = (s, id, out) => done(s, P.patch(s, id, { out }), 'people', `${P.name(s, id)} が${out ? '休み' : '席に戻る'}`);
@@ -42,7 +42,7 @@
   K.topUp = (s, ids, x) => {
     if (!ids.length) CK.fail('補充する人を選んでください');
     if (x <= 0n) CK.fail('枚数を入れてください');
-    ids.forEach(id => { if (P.get(s, id).left) CK.fail('抜けた人が選ばれています'); if (K.inPlay(s, id)) CK.fail(`${P.name(s, id)} は勝負中です。ハンドが終わってから補充できます`); });
+    ids.forEach(id => { if (P.get(s, id).left) CK.fail('抜けた人が選ばれています'); if (K.inPlay(s, id)) CK.fail(`${P.name(s, id)} は勝負中です。終わってから補充できます`); });
     const next = { ...s, players: s.players.map(p => ids.includes(p.id) ? { ...p, stack: p.stack + x, buyin: p.buyin + x } : p) };
     return done(s, next, 'topup', `${ids.length === 1 ? P.name(s, ids[0]) : ids.length + '人'}に ${CK.fmt(x)}枚を補充`);
   };
@@ -72,7 +72,7 @@
     return { order, button: s.players[b].id, sb: headsUp ? order[1] : order[0], bb: headsUp ? order[0] : order[1] };
   };
   K.setButton = (s, id) => {
-    if (s.hand) CK.fail('ディーラーは、ハンドの間に変えられます');
+    if (s.hand) CK.fail('ディーラーは、勝負と勝負の間に変えられます');
     P.get(s, id);
     return { ...s, button: id };
   };
@@ -87,7 +87,7 @@
   };
 
   K.start = s0 => {
-    if (s0.hand) CK.fail('もうハンドが始まっています');
+    if (s0.hand) CK.fail('もう勝負が始まっています');
     const seat = K.seating(s0);
     if (!seat) CK.fail('チップを持っている人が2人以上必要です');
     const s = copy(s0), { ante, sb, bb } = s.set;
@@ -100,7 +100,7 @@
     put(s, seat.sb, sb, true); put(s, seat.bb, bb, true);
     const n = seat.order.length, first = bb > 0n ? (seat.order.indexOf(seat.bb) + 1) % n : 0;
     seek(s, first);
-    return done(s0, s, 'hand', `ハンド ${s.no} 開始`, `ディーラー ${P.name(s, seat.button)}`);
+    return done(s0, s, 'hand', `${s.no}回目の勝負を開始`, `ディーラー ${P.name(s, seat.button)}`);
   };
 
   // ---- ベットの順番 ----
@@ -237,11 +237,11 @@
   };
 
   K.cancel = s0 => {
-    if (!s0.hand) CK.fail('進行中のハンドがありません');
+    if (!s0.hand) CK.fail('進行中の勝負がありません');
     const s = copy(s0);
     s.players.forEach(p => { const q = s.hand.p[p.id]; if (q) p.stack += q.total; });
     s.hand = null;
-    return done(s0, s, 'hand', `ハンド ${s.no} を取りやめ`, '出した枚数を全員に戻した');
+    return done(s0, s, 'hand', `${s.no}回目の勝負を取りやめ`, '出した枚数を全員に戻した');
   };
 
   K.newGame = s => {

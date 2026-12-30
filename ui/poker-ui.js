@@ -37,7 +37,7 @@
       h('div', { class: 'col' },
         btn('sub', { disabled: busy, onclick: () => UI.openTopUp([id]) }, busy ? '補充は勝負が終わってから' : 'チップを補充する'),
         btn('sub', { disabled: !!s.hand, onclick: () => { UI.close(); UI.run(t => K.setButton(t, id)); } }, '次のディーラーにする'),
-        btn('sub', { onclick: () => { UI.close(); UI.run(t => K.setOut(t, id, !p.out)); } }, p.out ? '席に戻る' : '次のハンドから休む'))];
+        btn('sub', { onclick: () => { UI.close(); UI.run(t => K.setOut(t, id, !p.out)); } }, p.out ? '席に戻る' : '次の勝負から休む'))];
   });
 
   UI.openTopUp = first => {
@@ -54,8 +54,8 @@
   UI.openPokerSet = () => UI.open('チップとブラインドの設定', () => {
     const s = CK.app.state(), x = s.set;
     const row = (key, label, note) => h('li', {}, h('strong', {}, label), h('small', {}, note), btn('mini-amount', { 'data-key': 'set' + key, onclick: () => UI.keypad(label, { value: x[key], error: v => { try { K.setSettings(s, { [key]: v }); } catch (e) { return e.message; } return ''; }, onOk: v => { if (v !== x[key]) UI.run(t => K.setSettings(t, { [key]: v })); } }) }, UI.num(x[key]), h('small', {}, '枚')));
-    return [h('ul', { class: 'each big' }, row('initial', '初期チップ', s.no === 0 ? '席にいる全員もそろえて変わります' : 'これから入る人と、新しいゲームに使います'), row('bb', 'ビッグブラインド（BB）', '最低ベットの枚数にもなります'), row('sb', 'スモールブラインド（SB）', 'BB以下にします'), row('ante', 'アンティ', '毎ハンド、全員が最初に出す参加費')),
-      s.hand && h('p', { class: 'note' }, 'ブラインドとアンティの変更は、次のハンドから使われます。')];
+    return [h('ul', { class: 'each big' }, row('initial', '初期チップ', s.no === 0 ? '席にいる全員もそろえて変わります' : 'これから入る人と、新しいゲームに使います'), row('bb', 'ビッグブラインド（BB）', '最低ベットの枚数にもなります'), row('sb', 'スモールブラインド（SB）', 'BB以下にします'), row('ante', 'アンティ', '勝負のたびに全員が出す参加費。0枚なら使いません')),
+      s.hand && h('p', { class: 'note' }, 'ブラインドとアンティの変更は、次の勝負から使われます。')];
   });
 
   const act = (type, to) => UI.run(s => K.act(s, type, to));
@@ -64,21 +64,30 @@
     const s = CK.app.state(), pot = K.potTotal(s.hand), word = L.isBet ? 'ベット' : 'レイズ';
     const clamp = v => CK.min(L.maxTo, CK.max(L.minTo, v)), base = L.bet + L.owe; // 相手に並んだところ
     const marks = [['最小', L.minTo], ['半ポット', clamp(base + (pot + L.owe) / 2n)], ['1ポット', clamp(base + pot + L.owe)], ['オールイン', L.maxTo]];
-    UI.keypad(`${word}（この回に出す合計）`, {
+    UI.keypad(L.isBet ? '何枚賭けますか？' : '合計何枚まで上げますか？', {
       value: L.minTo, presets: marks, ok: `${word}する`,
       info: v => `今から ${CK.fmt(v - L.bet)}枚 出す ／ 手元 ${CK.fmt(L.stack)} → ${CK.fmt(L.stack + L.bet - v)}`,
       error: v => { try { K.act(s, 'raise', v); } catch (e) { return e.message; } return ''; }, onOk: v => act('raise', v),
     });
   };
 
+  UI.pokerGuide = s => {
+    const hd = s.hand;
+    if (!hd) return '名前を押すと、補充・休み・ディーラーを選べます';
+    if (hd.phase === 'bet') return `${P.name(s, hd.turn)} さんの番です。下から1つ選んでください`;
+    return hd.phase === 'next' ? '全員の枚数がそろいました' : 'カードを見せ合って、勝った人を決めます';
+  };
+
+  // 押すと何が起きるかを、名前の下に書く。並びは、左上から順に強気になる
+  const choice = (cls, key, title, text, act, off) => btn('act ' + cls, { 'data-key': key, disabled: off, onclick: act }, title, h('small', {}, text));
   const betting = s => {
     const L = K.legal(s), who = P.name(s, L.id), full = CK.fmt;
-    return [h('div', { class: 'now' }, h('strong', {}, who), h('span', {}, 'の番'), h('small', {}, L.owe > 0n ? `コールまで ${full(L.owe)}枚` : 'チェックできます')),
+    return [h('div', { class: 'now' }, h('strong', {}, who), h('span', {}, 'の番'), h('small', {}, L.owe > 0n ? ['続けるには ', h('b', {}, full(L.call)), '枚'] : '0枚のまま続けられます')),
       h('div', { class: 'acts' },
-        btn('act fold', { 'data-key': 'fold', onclick: () => act('fold') }, 'フォールド'),
-        L.canCheck ? btn('act call', { 'data-key': 'call', onclick: () => act('check') }, 'チェック') : btn('act call', { 'data-key': 'call', onclick: () => act('call') }, 'コール', h('b', {}, full(L.call) + (L.callAllIn ? '（全部）' : ''))),
-        btn('act raise', { disabled: !L.canRaise, 'data-key': 'raise', onclick: () => raise(L) }, L.isBet ? 'ベット' : 'レイズ', h('b', {}, L.canRaise ? `${full(L.minTo)}〜` : 'できません')),
-        btn('act allin', { disabled: !L.canAllIn, 'data-key': 'allin', onclick: () => UI.preview(`${who} のオールイン`, t => K.act(t, 'allin'), null, 'オールイン') }, 'オールイン', h('b', {}, full(L.stack))))];
+        choice('fold', 'fold', 'フォールド', '降りる', () => act('fold')),
+        L.canCheck ? choice('call', 'call', 'チェック', '出さずに次の人へ', () => act('check')) : choice('call', 'call', 'コール', `${full(L.call)}枚${L.callAllIn ? '（全部）' : ''}出して続ける`, () => act('call')),
+        choice('raise', 'raise', L.isBet ? 'ベット' : 'レイズ', L.canRaise ? (L.isBet ? `賭ける・${full(L.minTo)}枚から` : `合計${full(L.minTo)}枚から上げる`) : '今はできません', () => raise(L), !L.canRaise),
+        choice('allin', 'allin', 'オールイン', `手持ち${full(L.stack)}枚を全部`, () => UI.preview(`${who} のオールイン`, t => K.act(t, 'allin'), null, '全部出す'), !L.canAllIn))];
   };
 
   // 勝者を選ぶ。メインの勝者にサイドの権利があれば、サイドも同じ人になる（あとで変えられる）
@@ -95,16 +104,16 @@
     return [h('div', { class: 'now' }, h('strong', {}, alone ? P.name(s, pots[0].ids[0]) : '勝った人は？'), h('small', {}, alone ? 'ほかの全員が降りました' : hd.street < 3 ? '残りのカードを全部開いてから選ぶ' : '同点なら、2人以上を選ぶ')),
       !alone && pots.map((p, i) => h('div', { class: 'award' }, h('h3', {}, pots.length === 1 ? 'ポット' : i ? `サイドポット${pots.length > 2 ? i : ''}` : 'メインポット', h('b', {}, CK.fmt(p.amount))),
         h('div', { class: 'picks' }, p.ids.map(id => btn('pick', { 'data-key': `win${i}${id}`, 'aria-pressed': String((win[i] || []).includes(id)), onclick: () => pick(i, id) }, h('strong', {}, P.name(s, id))))))),
-      UI.exec(fn, `${CK.fmt(K.potTotal(hd))}枚を渡す`, () => UI.preview('この内容で渡しますか？', fn, null, '渡す'))];
+      UI.exec(fn, `${CK.fmt(K.potTotal(hd))}枚を渡す`, () => UI.preview('この内容で渡しますか？', fn, () => { const e = CK.app.state().history.slice(-1)[0]; UI.toast(e.title); }, '渡す'))];
   };
 
   const between = s => {
     const seat = K.seating(s), x = s.set, n = id => P.name(s, id);
     if (!seat) return [h('p', { class: 'hint' }, 'チップを持っている人が2人以上になると始められます。'), h('div', { class: 'two' }, btn('sub', { onclick: () => UI.openTopUp() }, '補充する'), btn('main', { onclick: UI.openPeople }, '人を追加する'))];
-    return [h('div', { class: 'now' }, h('strong', {}, `ハンド ${s.no + 1}`), h('small', {}, `ディーラーは ${n(seat.button)}`)),
-      h('ul', { class: 'posts' }, x.ante > 0n && h('li', {}, h('span', {}, 'アンティ'), h('strong', {}, '全員'), h('b', {}, CK.fmt(x.ante))), h('li', {}, h('span', {}, 'SB'), h('strong', {}, n(seat.sb)), h('b', {}, CK.fmt(x.sb))), h('li', {}, h('span', {}, 'BB'), h('strong', {}, n(seat.bb)), h('b', {}, CK.fmt(x.bb)))),
-      h('div', { class: 'who-row' }, h('span', { class: 'hint' }, '名前を押すと、補充や休みを選べます'), btn('text', { onclick: UI.openPokerSet }, '枚数を変える')),
-      btn('main', { 'data-key': 'exec', onclick: () => UI.run(K.start) }, 'ハンドを始める')];
+    return [h('div', { class: 'now' }, h('strong', {}, `${s.no + 1}回目の勝負`), h('small', {}, `ディーラーは ${n(seat.button)}`)),
+      h('ul', { class: 'posts' }, x.ante > 0n && h('li', {}, h('span', {}, '参加費'), h('strong', {}, '全員'), h('b', {}, CK.fmt(x.ante))), h('li', {}, h('span', {}, '最初の賭け SB'), h('strong', {}, n(seat.sb)), h('b', {}, CK.fmt(x.sb))), h('li', {}, h('span', {}, '最初の賭け BB'), h('strong', {}, n(seat.bb)), h('b', {}, CK.fmt(x.bb)))),
+      h('div', { class: 'who-row' }, h('span', { class: 'hint' }, 'カードを2枚ずつ配ってから始めます'), btn('text', { onclick: UI.openPokerSet }, '枚数を変える')),
+      btn('main', { 'data-key': 'exec', onclick: () => UI.run(K.start) }, '勝負を始める')];
   };
 
   UI.pokerPanel = s => {
@@ -112,7 +121,7 @@
     if (!hd) return between(s);
     if (hd.phase === 'bet') body = betting(s);
     else if (hd.phase === 'show') body = showdown(s);
-    else body = [h('div', { class: 'now' }, h('strong', {}, `次は${K.STREETS[hd.street + 1]}`), h('small', {}, OPEN[hd.street + 1])), btn('main', { 'data-key': 'exec', onclick: () => UI.run(K.next) }, `${K.STREETS[hd.street + 1]}へ進む`)];
-    return [body, btn('text cancel', { onclick: () => UI.confirm('このハンドを取りやめますか？', '出した枚数を全員に戻します。「取り消し」で続きに戻れます。', '取りやめる', () => UI.run(K.cancel), true) }, 'このハンドを取りやめる')];
+    else body = [h('div', { class: 'now' }, h('strong', {}, `次は${K.STREETS[hd.street + 1]}`), h('small', {}, OPEN[hd.street + 1])), btn('main', { 'data-key': 'exec', onclick: () => UI.run(K.next) }, `開いたので、${K.STREETS[hd.street + 1]}へ進む`)];
+    return [body, btn('text cancel', { onclick: () => UI.confirm('この勝負を取りやめますか？', '出した枚数を全員に戻します。「取り消し」で続きに戻れます。', '取りやめる', () => UI.run(K.cancel), true) }, 'この勝負を取りやめる')];
   };
 })();

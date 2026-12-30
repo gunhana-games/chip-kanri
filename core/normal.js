@@ -59,6 +59,35 @@
     }
     return CK.splitWeighted(total, w);
   };
+  // 今のポットに賭けた人と枚数。ポットが空になったところから数え直す
+  N.round = s => {
+    let pot = 0n, bets = new Map();
+    for (const e of s.history) {
+      pot += e.pot;
+      if (e.kind === 'collect') e.ch.forEach(([id, d]) => bets.set(id, (bets.get(id) || 0n) - d));
+      if (pot === 0n) bets = new Map();
+    }
+    const list = [...bets.values()];
+    return { n: list.length, same: list.every(x => x === list[0]) };
+  };
+
+  // 人数に合わせた順位別の配当。もらえる順位の分だけの一覧を返す（それより下は0枚）。
+  //   最下位は0枚／3人増えるごとに得をする順位が1つ増える／そのすぐ下は掛け金そのまま、次は半分（3人のときは半分なし）
+  //   残りは得をする順位で、上ほど多く分ける
+  N.autoShares = (total, n) => {
+    if (total <= 0n) CK.fail('枚数を入れてください');
+    if (n <= 2) return [total];
+    const N_ = BigInt(n), top = Math.floor(n / 3), T = BigInt(top), hasHalf = n >= 4;
+    const spread = T * (T + 1n) / 2n, extra = 2n * N_ - 3n - 2n * T; // 得をする順位の取り分 ＝ 1倍 ＋ 上乗せ
+    const w = Array.from({ length: top }, (_, i) => 2n * spread + extra * BigInt(top - i));
+    for (const unit of [100n, 10n, 1n]) {
+      if (total % unit !== 0n) continue;
+      if (unit > 1n && (total % N_ !== 0n || total / N_ % unit !== 0n)) continue; // 「そのまま」がずれるなら細かい単位へ
+      const even = total / N_, half = hasHalf ? even / 2n / unit * unit : 0n;
+      const a = [...CK.splitWeighted((total - even - half) / unit, w).map(x => x * unit), even, ...(hasHalf ? [half] : [])];
+      if (unit === 1n || a.every((x, i) => x > 0n && (!i || a[i - 1] > x))) return a.filter(x => x > 0n);
+    }
+  };
   const shares = (kind, total, ids, mults) =>
     kind === 'rank' ? N.rankShares(total, ids.length, mults) : CK.splitEven(total, ids.length);
   const pick = (ids, amounts) => ids.map(id => (amounts && amounts[id]) || 0n);
@@ -79,7 +108,12 @@
     } else {
       const total = spec.amount === undefined || spec.amount === null ? s.pot : spec.amount;
       positive(total);
-      gets = shares(kind, total, ids, spec.mults); title = kind === 'rank' ? '順位別に配当' : `${ids.length}人に均等に配当`;
+      if (kind === 'rank' && spec.auto) {
+        const plan = N.autoShares(total, N.round(s).n);
+        if (ids.length < plan.length) CK.fail(`あと${plan.length - ids.length}人、${plan.length}位まで選んでください`);
+        gets = ids.map((_, i) => plan[i] || 0n);
+      } else gets = shares(kind, total, ids, spec.mults);
+      title = kind === 'rank' ? '順位別に配当' : `${ids.length}人に均等に配当`;
     }
     const total = CK.sum(gets);
     if (total > s.pot) CK.fail(`ポットより ${CK.fmt(total - s.pot)}枚 多いです`);

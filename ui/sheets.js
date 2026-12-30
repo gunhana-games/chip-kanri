@@ -43,7 +43,7 @@
   // 枚数の入力欄。数字を押すと上の画面、チップを押すと足し算
   UI.amount = (label, value, set, max, beside) => h('div', { class: 'amount' + (beside ? ' has-side' : '') },
     beside && [h('p', { class: 'note' }, label), beside],
-    btn('amount-box', { 'aria-label': `${label} ${CK.fmt(value)}枚。押すと数字を入力`, onclick: () => UI.keypad(label, { value, presets: max === undefined ? null : [['全額', max]], onOk: v => { set(v); } }) }, !beside && h('span', {}, label), h('b', {}, UI.num(value), h('small', {}, '枚'))),
+    btn('amount-box', { 'aria-label': `${label} ${CK.fmt(value)}枚。押すと数字を入力`, onclick: () => UI.keypad(label, { value, presets: max === undefined ? null : [['全額', max]], onOk: v => { set(v); } }) }, !beside && h('span', {}, label, h('small', {}, '押して数字を入力')), h('b', {}, UI.num(value), h('small', {}, '枚'))),
     h('div', { class: 'chips' },
       [1n, 10n, 100n, 1000n].map((c, i) => btn('chip-btn', { 'aria-label': `${c}枚を足す`, onclick: () => { set(value + c); UI.render(); } }, UI.chipTop(i, String(c)))),
       btn('clear', { disabled: value === 0n, onclick: () => { set(0n); UI.render(); } }, 'クリア')));
@@ -76,7 +76,7 @@
     UI.open('チップの移動履歴', () => {
       const s = CK.app.state(), all = s.history, list = all.slice(-n).reverse();
       if (!list.length) return h('p', { class: 'empty' }, 'まだ記録がありません。');
-      return [h('ol', { class: 'log' }, list.map(e => h('li', {}, h('time', {}, time(e.t)), h('div', {},
+      return [h('div', { class: 'who-row' }, h('span', { class: 'hint' }, '新しい順です'), btn('sub', { disabled: !CK.app.canUndo(CK.app.doc.mode), 'data-key': 'logundo', onclick: UI.undo }, '1つ取り消す')), h('ol', { class: 'log' }, list.map(e => h('li', {}, h('time', {}, time(e.t)), h('div', {},
         h('strong', {}, e.title), e.note && h('p', {}, e.note),
         (e.ch.length > 0 || e.pot !== 0n) && h('p', { class: 'deltas' }, e.ch.map(([id, x]) => h('span', {}, CK.people.name(s, id) + ' ', h('b', { class: UI.tone(x) }, CK.fmtSign(x)))), e.pot !== 0n && h('span', { class: 'p' }, 'ポット ', h('b', {}, CK.fmtSign(e.pot)))))))),
       all.length > n && btn('sub', { onclick: () => { n += 100; UI.render(); } }, `もっと見る（残り ${all.length - n}件）`)];
@@ -87,9 +87,14 @@
   UI.openRank = () => UI.open('収支ランキング', () => {
     const mode = CK.app.doc.mode, s = CK.app.state(), rows = (mode === 'normal' ? CK.normal : CK.poker).ranking(s);
     if (!rows.length) return h('p', { class: 'empty' }, 'プレイヤーがいません。');
-    return h('ol', { class: 'rank' }, rows.map(({ p, net, place }) => h('li', { class: place === 1 && net > 0n ? 'top' : '' }, h('span', { class: 'place' }, place + '位'),
+    const text = () => [`${mode === 'normal' ? 'チップの収支' : 'ポーカーの収支'}`, ...rows.map(r => `${r.place}位 ${r.p.name} ${CK.fmtSign(r.net)}`)].join('\n');
+    const send = async () => {
+      try { if (navigator.share) await navigator.share({ text: text() }); else { await navigator.clipboard.writeText(text()); UI.toast('結果をコピーしました'); } } catch (e) { if (e.name !== 'AbortError') UI.toast('送れませんでした', true); }
+    };
+    return [h('p', { class: 'note' }, mode === 'normal' ? '緑は勝っている枚数、赤は負けている枚数です。' : '手持ち − 累計支給（もらった合計）の枚数です。'), h('ol', { class: 'rank' }, rows.map(({ p, net, place }) => h('li', { class: place === 1 && net > 0n ? 'top' : '' }, h('span', { class: 'place' }, place + '位'),
       h('div', { class: 'who' }, h('strong', {}, p.name), p.left && h('small', {}, '（退席）'), mode === 'poker' && h('p', {}, `手持ち ${CK.fmt(net + p.buyin)} ／ 累計支給 ${CK.fmt(p.buyin)}`)),
-      h('b', { class: UI.tone(net) }, UI.num(net, { sign: true })))));
+      h('b', { class: UI.tone(net) }, UI.num(net, { sign: true }))))),
+      btn('sub icon-btn', { 'data-key': 'share', onclick: send }, icon('share'), navigator.share ? '結果を送る' : '結果をコピー')];
   });
 
   // ---- プレイヤー ----
@@ -104,12 +109,12 @@
       input.value = draft;
       return [
         h('form', { class: 'add', onsubmit: e => { e.preventDefault(); add(); } }, input, h('button', { class: 'main', type: 'submit' }, '追加')),
-        h('div', { class: 'bulk' }, h('span', {}, 'まとめて'), btn('round', { 'aria-label': '人数を減らす', disabled: count <= 1, onclick: () => { count--; UI.render(); } }, '−'),
+        h('div', { class: 'bulk' }, h('span', {}, '人数で追加'), btn('round', { 'aria-label': '人数を減らす', disabled: count <= 1, onclick: () => { count--; UI.render(); } }, '−'),
           btn('count', { onclick: () => UI.keypad('追加する人数', { value: count, error: v => v < 1n ? '1人以上にしてください' : v > 500n ? '一度に追加できるのは500人までです（何回でも追加できます）' : '', onOk: v => { count = Number(v); } }) }, count + '人'),
           btn('round', { 'aria-label': '人数を増やす', onclick: () => { count++; UI.render(); } }, '＋'),
           btn('sub', { onclick: () => UI.run(s => { let t = s; for (let i = 0; i < count; i++) t = engine().add(t, CK.people.freeName(t)); return t; }) }, '追加')),
         other.length > 0 && btn('sub wide', { onclick: () => UI.run(s => other.reduce((t, p) => engine().add(t, p.name), s)) }, `${mode === 'normal' ? 'ポーカー' : '通常モード'}と同じ人を入れる（${other.length}人）`),
-        act.length > 0 && h('p', { class: 'note' }, mode === 'poker' ? '並び順が、席の順番（時計回り）になります。' : '名前を押すと変えられます。'),
+        act.length > 0 && h('p', { class: 'note' }, mode === 'poker' ? '並び順が、席の順番（時計回り）になります。矢印で動かせます。' : '名前を押すと変えられます。矢印で並べかえられます。'),
         h('ul', { class: 'people' }, act.map((p, i) => {
           const name = h('input', { type: 'text', maxlength: 30, 'aria-label': `${p.name} の名前を変更`, 'data-key': 'name' + p.id, enterkeyhint: 'done', autocomplete: 'off', onchange: e => { UI.run(s => CK.people.rename(mode, s, p.id, e.target.value)); UI.render(); }, onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) e.target.blur(); } });
           name.value = p.name;
@@ -118,11 +123,11 @@
         })),
         gone.length > 0 && [h('h3', {}, '退席した人'), h('ul', { class: 'people gone' }, gone.map(p => h('li', {}, h('span', {}, p.name), h('b', { class: mode === 'normal' ? UI.tone(p.bal) : '' }, mode === 'normal' ? CK.fmtSign(p.bal) : CK.fmt(p.stack)), btn('text', { onclick: () => UI.run(s => CK.people.back(mode, s, p.id)) }, '復帰'))))],
       ];
-    });
+    }, { foot: () => { const n = CK.people.active(CK.app.state()).length; return btn('main', { 'data-key': 'pdone', disabled: n < 2, onclick: UI.close }, n < 2 ? '2人以上を追加してください' : `${n}人で決定`); } });
   };
 
   // ---- その他（新規・データ） ----
-  UI.openMore = () => UI.open('その他', () => {
+  UI.openMore = () => UI.open('設定とデータ', () => {
     const mode = CK.app.doc.mode, label = mode === 'normal' ? '通常モード' : 'ポーカーモード', engine = mode === 'normal' ? CK.normal : CK.poker, d = CK.app.doc;
     const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: async e => {
       const f = e.target.files[0]; if (!f) return;
@@ -135,7 +140,7 @@
     const line = (title, text, act, danger) => btn('line' + (danger ? ' danger' : ''), { onclick: act }, h('strong', {}, title), h('span', {}, text));
     return [
       h('h3', {}, label),
-      mode === 'normal' ? line('順位別の倍率', d.mults.map((m, i) => `${i + 1}位 ${m}倍`).join('、'), UI.openMults) : line('チップとブラインドの設定', '初期チップ・アンティ・SB・BB', UI.openPokerSet),
+      mode === 'normal' ? line('順位別の倍率（自分で決めるとき）', d.mults.map((m, i) => `${i + 1}位 ${m}倍`).join('、'), UI.openMults) : line('チップとブラインドの設定', '初期チップ・アンティ・SB・BB', UI.openPokerSet),
       line('新しいゲームを始める', mode === 'normal' ? '今の人のまま、全員0枚に戻す' : '今の人のまま、全員を初期チップに戻す', () => UI.confirm('新しいゲームを始めますか？', [`${label}の残高と履歴を消して、${mode === 'normal' ? '全員0枚' : `全員 ${CK.fmt(CK.app.state().set.initial)}枚`}から始めます。退席した人は一覧から消えます。`, '「取り消し」で元に戻せます。'], '始める', () => { UI.closeAll(); UI.resetForms(); UI.run(engine.newGame); })),
       line('全部リセット', 'プレイヤーも消して、最初の状態に戻す', () => UI.confirm(`${label}を全部消しますか？`, ['プレイヤー・残高・履歴を消します。もう片方のモードはそのままです。', '「取り消し」で元に戻せます。'], '全部消す', () => { UI.closeAll(); UI.resetForms(); UI.run(() => engine.create()); }, true), true),
       h('h3', {}, 'データ（両方のモード）'),
